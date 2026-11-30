@@ -37,6 +37,8 @@ play-albums() {
   local beet_album_query=()
   local beet_query_args=()
   local beet_query_results
+  # Artist, then newest first; the default list is newest additions first
+  local beet_sort=(albumartist+ original_year-)
   local music_dir
   local song_paths
 
@@ -68,12 +70,12 @@ play-albums() {
 
   if [[ ${#beet_query_args[@]} -eq 0 ]]; then
     beet_query_args=("added:-4w..")
+    beet_sort=(added-)
   fi
 
   beet_query_results=$(
     beet ls --album --format="${BEET_FORMAT_STRING}" \
-      added- albumartist+ original_year- \
-      "${beet_query_args[@]}"
+      "${beet_sort[@]}" "${beet_query_args[@]}"
   )
 
   if [[ -z "${beet_query_results}" ]]; then
