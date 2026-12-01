@@ -52,10 +52,23 @@ export async function searchAlbums(query: string): Promise<Album[]> {
   }
   // Split on spaces outside double quotes, so artist:"beth gibbons" stays one
   // term. Single quotes stay literal, since album names are full of them
-  const terms = query.match(/(?:[^\s"]+|"[^"]*")+/g)?.map((term) => term.replaceAll('"', ""));
+  // bareasc's `#` makes plain words ignore accents, so bjork finds Björk.
+  // Fields, negations (`^`), sorts (`year-`) and `#` terms stay as typed
+  const terms = query
+    .match(/(?:[^\s"]+|"[^"]*")+/g)
+    ?.map((term) => term.replaceAll('"', ""))
+    .map((term) => (term.includes(":") || /^[-^#]|[+-]$/.test(term) ? term : `#${term}`));
   // Artist, then newest first; the default list is newest additions first
   const sort = terms ? ["albumartist+", "original_year-"] : ["added-"];
-  const out = await run("beet", ["ls", "--album", `--format=${ALBUM_FORMAT}`, ...sort, ...(terms ?? ["added:-4w.."])]);
+  const out = await run("beet", [
+    "--plugins",
+    "bareasc",
+    "ls",
+    "--album",
+    `--format=${ALBUM_FORMAT}`,
+    ...sort,
+    ...(terms ?? ["added:-4w.."]),
+  ]);
   return out
     .split("\n")
     .filter(Boolean)

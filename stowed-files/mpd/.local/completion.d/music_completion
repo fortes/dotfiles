@@ -1,0 +1,68 @@
+# shellcheck shell=bash
+# Completion for play-playlist (the playlists mpd-sync copied) and play-albums
+# (beets album fields, then their values, e.g. `genre:ind<tab>`). Reads
+# mpd-sync's beets library with sqlite3, since `beet fields` takes over a second
+
+_play_playlist() {
+  local cur="${COMP_WORDS[COMP_CWORD]}" playlists=() file
+  for file in "${HOME}"/.mpd/playlists/*.m3u; do
+    [[ -e "${file}" ]] && playlists+=("$(basename "${file}" .m3u)")
+  done
+  # shellcheck disable=SC2207 # The server's playlist names have no spaces
+  COMPREPLY=($(compgen -W "--queue ${playlists[*]}" -- "${cur}"))
+}
+
+complete -F _play_playlist play-playlist
+
+_play_albums_sql() {
+  sqlite3 "${BEETSDIR:-${HOME}/.mpd/beets}/library.db" "$1" 2>/dev/null
+}
+
+_play_albums() {
+  local cur="${COMP_WORDS[COMP_CWORD]}" prev="${COMP_WORDS[COMP_CWORD - 1]}"
+  local field value prefix="" columns sql line
+  command -v sqlite3 >/dev/null || return
+  COMPREPLY=()
+
+  # Readline splits `genre:ind` into `genre`, `:` and `ind`
+  if [[ "${cur}" == : ]]; then
+    field="${prev}" value="" prefix=:
+  elif [[ "${prev}" == : && ${COMP_CWORD} -ge 2 ]]; then
+    field="${COMP_WORDS[COMP_CWORD - 2]}" value="${cur//\\/}"
+  else
+    # Fields end in `:`, and `complete -o nospace` keeps the cursor there
+    # shellcheck disable=SC2207 # Field names never contain spaces
+    COMPREPLY=($(compgen -W "--queue $(
+      _play_albums_sql "select name || ':' from pragma_table_info('albums')
+        union select distinct key || ':' from album_attributes"
+    )" -- "${cur}"))
+    return
+  fi
+
+  # `^genres:ro` completes like `genres:ro`
+  field="${field#[-^]}"
+  # Only real columns go into the SQL
+  columns=$(_play_albums_sql "select name from pragma_table_info('albums')")
+  if grep -qxF -e "${field}" <<<"${columns}"; then
+    sql="select distinct \"${field}\" from albums"
+  else
+    sql="select distinct value from album_attributes where key = '${field//\'/\'\'}'"
+  fi
+
+  # Multi-valued fields like genres separate values with `\␀`. Matches
+  # ignore case and get a trailing space, escaped so bash keeps each one a
+  # single argument
+  while IFS= read -r line; do
+    COMPREPLY+=("${prefix}$(printf '%q' "${line}") ")
+  done < <(
+    _play_albums_sql "${sql}" | awk -v value="${value}" '{
+      n = split($0, values, /\\␀/)
+      for (i = 1; i <= n; i++) {
+        v = values[i]
+        if (v != "" && index(tolower(v), tolower(value)) == 1 && !seen[v]++) print v
+      }
+    }' | sort
+  )
+}
+
+complete -o nospace -F _play_albums play-albums

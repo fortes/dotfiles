@@ -54,5 +54,6 @@ fi
 # Once, so your own settings (plugins, formats) survive later syncs
 if [[ ! -f "${beets_dir}/config.yaml" ]]; then
   printf '%s\n' "directory: ${server_music_dir}" "library: ${db}" \
+    "plugins: bareasc" \
     >"${beets_dir}/config.yaml"
 fi

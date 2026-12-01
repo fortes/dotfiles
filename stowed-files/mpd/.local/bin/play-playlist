@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Like play-albums, but for the playlists mpd-sync copies to ~/.mpd/playlists:
+# choose a playlist, then albums from it via FZF (ctrl-a selects all), then
+# replace MPD's queue with them and play the first one. Reads the local copy
+# rather than loading the playlist through MPD, which looks up every song on
+# the server. Albums are folders, listed in playlist order
+#
+# Usage:
+#
+#   # Choose a playlist, then albums
+#   play-playlist
+#
+#   # Only add to the end of the queue, without skipping to them
+#   play-playlist pitchfork-2025 --queue
+
+set -euo pipefail
+[[ -n "${TRACE:-}" ]] && set -o xtrace
+
+PLAYLIST_DIR=~/.mpd/playlists
+
+FZF_ARGS=(
+  --height 80%
+  --layout=reverse
+  --exit-0
+)
+
+play-playlist() {
+  local queue_only=false
+  local name=""
+  local playlist
+  local songs
+  local album_dirs
+  local picked
+  local song_paths
+
+  if ! mpc -q status; then
+    exit 1
+  fi
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -q | --queue)
+        queue_only=true
+        shift
+        ;;
+      *)
+        name="${1%.m3u}"
+        shift
+        ;;
+    esac
+  done
+
+  if [[ -z "${name}" ]]; then
+    name=$(
+      find "${PLAYLIST_DIR}" -name '*.m3u' -exec basename {} .m3u \; \
+        | sort \
+        | fzf "${FZF_ARGS[@]}" --prompt 'Playlist> '
+    ) || true
+  fi
+  if [[ -z "${name}" ]]; then
+    echo "No playlist chosen; mpd-sync copies them" >&2
+    return 1
+  fi
+
+  playlist="${PLAYLIST_DIR}/${name}.m3u"
+  if [[ ! -f "${playlist}" ]]; then
+    echo "No playlist ${name} in ${PLAYLIST_DIR}; run mpd-sync" >&2
+    return 1
+  fi
+
+  songs=$(grep -v '^#' "${playlist}" || true)
+  album_dirs=$(sed 's|/[^/]*$||' <<<"${songs}" | awk '!seen[$0]++')
+
+  # `albums/Artist/Album [2020]` shows as `2020  Artist  Album`, numbered so
+  # FZF hands back which ones were picked
+  picked=$(
+    sed -E -e 's|^[^/]*/||' -e 's|^([^/]*)/(.*) \[([0-9]{4})\]|\3\|\1\|\2|' <<<"${album_dirs}" \
+      | awk '{ print NR "|" $0 }' \
+      | column -t -s '|' \
+      | fzf "${FZF_ARGS[@]}" --multi --bind ctrl-a:select-all \
+        --prompt "${name}> " --with-nth 2.. --accept-nth 1
+  ) || true
+
+  if [[ -z "${picked}" ]]; then
+    echo "No albums chosen"
+    return 1
+  fi
+
+  # The picked albums' songs, in playlist order
+  song_paths=$(
+    awk 'NR == FNR { want[$0]; next }
+      { dir = $0; sub("/[^/]*$", "", dir) } dir in want' \
+      <(awk 'NR == FNR { picked[$1]; next } FNR in picked' \
+        <(echo "${picked}") <(echo "${album_dirs}")) \
+      <(echo "${songs}")
+  )
+
+  # An empty line would make `mpc add` queue the whole library
+  if [[ -z "${song_paths}" ]]; then
+    echo "No songs found"
+    return 1
+  fi
+
+  ${queue_only} || mpc -q clear
+  # mpc reads the paths from stdin when given none
+  mpc -q add <<<"${song_paths}"
+  printf "Added %d songs\n" "$(wc -l <<<"${song_paths}")"
+
+  if ! ${queue_only}; then
+    mpc -q play 1
+  fi
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  play-playlist "$@"
+fi

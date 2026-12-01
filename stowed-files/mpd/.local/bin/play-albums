@@ -13,6 +13,9 @@
 #
 #   # Only add to the end of the queue, without skipping to them
 #   play-albums beth gibbons --queue
+#
+#   # Plain words ignore accents, so this finds Björk
+#   play-albums bjork
 
 set -euo pipefail
 [[ -n "${TRACE:-}" ]] && set -o xtrace
@@ -61,8 +64,15 @@ play-albums() {
         queue_only=true
         shift
         ;;
-      *)
+      # bareasc's `#` makes plain words ignore accents, so bjork finds
+      # Björk. Fields, negations (`^`), sorts (`year-`) and `#` terms stay
+      # as typed
+      *:* | [-^#]* | *[+-])
         beet_query_args+=("$1")
+        shift
+        ;;
+      *)
+        beet_query_args+=("#$1")
         shift
         ;;
     esac
@@ -74,7 +84,7 @@ play-albums() {
   fi
 
   beet_query_results=$(
-    beet ls --album --format="${BEET_FORMAT_STRING}" \
+    beet --plugins bareasc ls --album --format="${BEET_FORMAT_STRING}" \
       "${beet_sort[@]}" "${beet_query_args[@]}"
   )
 
