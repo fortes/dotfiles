@@ -208,6 +208,15 @@ check_debian() {
     ok "no reboot pending"
   fi
 
+  # Setup only runs `rex server install` where systemd is running
+  if [[ -d /run/systemd/system ]]; then
+    if systemctl --user is-enabled --quiet rex.socket 2>/dev/null; then
+      ok "Rex's server starts at boot"
+    else
+      warn "Rex's server doesn't start at boot: rex server install"
+    fi
+  fi
+
   # Crostini skips podman, since it's already a container
   compgen -G "/etc/apt/sources.list.d/cros.*" >/dev/null && return
   if [[ "$(podman info --format '{{.Host.Security.Rootless}}' 2>/dev/null)" == true ]]; then
@@ -300,7 +309,7 @@ main() {
 
   if [[ -n "${DOTFILES_DEV_IMAGE:-}" ]]; then
     check_dev_container
-    check_tools node pnpm bun claude codex agy gh nvim git
+    check_tools node pnpm bun claude codex agy gh nvim git rex
   else
     check_links
     if [[ "$(uname -s)" == Darwin ]]; then
@@ -318,8 +327,12 @@ main() {
       # The dev user only stows (it has no sudo), and the tools and system
       # come from the main account's setup
       if [[ "$(id -un)" != dev ]]; then
-        check_tools nvim tmux fzf fd bat rg delta git stow
-        is_devbox || check_debian
+        if is_devbox; then
+          check_tools nvim tmux fzf fd bat rg delta git stow
+        else
+          check_tools nvim tmux fzf fd bat rg delta git stow rex
+          check_debian
+        fi
       fi
       check_containers
     fi

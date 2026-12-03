@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Install Rex (https://www.superlogical.com/rex) from its Debian package
+# repository, what its install.sh does on Debian
+#
+# Usage: install_rex
+
+set -euo pipefail
+IFS=$'\n\t'
+export DEBIAN_FRONTEND=noninteractive
+
+# shellcheck source=script/lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+install_rex() {
+  declare -r rex_sources_list="/etc/apt/sources.list.d/rex.sources"
+  declare -r rex_preferences="/etc/apt/preferences.d/rex"
+  declare -r rex_key_url="https://pkgs.superlogical.com/rex/keys/rex-archive-keyring.gpg"
+  declare -r rex_key_path="/etc/apt/keyrings/rex-archive-keyring.gpg"
+
+  if [[ ! -f "${rex_key_path}" ]] || [[ ! -f "${rex_sources_list}" ]]; then
+    echo "Adding Rex GPG key (requires sudo)"
+    sudo install -d -m 0755 /etc/apt/keyrings
+    curl -fsSL "${rex_key_url}" | sudo tee "${rex_key_path}" >/dev/null
+
+    echo "Adding Rex sources list (requires sudo)"
+    sudo tee "${rex_sources_list}" >/dev/null <<EOF
+Types: deb
+URIs: https://pkgs.superlogical.com/rex/apt
+Suites: stable
+Components: main
+Architectures: $(dpkg --print-architecture)
+Signed-By: ${rex_key_path}
+EOF
+  fi
+
+  # Debian's own `rex` is an unrelated Perl tool whose version sorts higher.
+  # The second record keeps unattended-upgrades, which only sees Debian's
+  # repositories, from swapping it in once the installed Rex leaves the repo
+  sudo tee "${rex_preferences}" >/dev/null <<'EOF'
+Package: rex
+Pin: origin pkgs.superlogical.com
+Pin-Priority: 1001
+
+Package: rex
+Pin: release *
+Pin-Priority: -1
+EOF
+
+  echo "Updating apt package indexes (requires sudo)"
+  sudo -E apt-get update -qq
+
+  echo "Installing rex package (requires sudo)"
+  apt_install rex
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  install_rex "${@}"
+fi

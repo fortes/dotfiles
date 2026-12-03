@@ -115,6 +115,12 @@ main() {
   install_apt_packages
   "${dotfiles_root}/script/install_1password"
   "${dotfiles_root}/script/install_et"
+  "${dotfiles_root}/script/install_rex"
+  # A user service that starts at boot. Skipped without systemd, as in the
+  # Docker image's host build
+  if [[ -d /run/systemd/system ]]; then
+    rex server install
+  fi
   "${dotfiles_root}/script/stow" -R
 
   setup_locale

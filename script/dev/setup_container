@@ -21,6 +21,8 @@ NPM_PACKAGES=(
 )
 
 "${dotfiles_script_dir}/install_github_packages" "${GITHUB_PACKAGES[@]}"
+# Without systemd, `rex -S ssh://dev-<name>` starts a server on connecting
+"${dotfiles_script_dir}/install_rex"
 
 # No global needs its install scripts (agent-browser's launcher links its
 # native binary on first run), which also leaves no native addons to rebuild
