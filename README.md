@@ -46,7 +46,7 @@ Run `make test` for shell checks; see [Building locally](#building-locally) for 
 
 Once you've run setup, you'll still have to do the following universal manual steps (see platform-specific sections for more):
 
-1. Generate the machine's SSH keys via 1Password, then add the key into GitHub and wherever else
+1. Generate the machine's SSH key via 1Password as RSA 4096 (not Ed25519: 256-bit curves may be weak, and 1Password has no post-quantum type), then add the key into GitHub and wherever else. On a machine without 1Password, `ssh-keygen -t rsa -b 4096`
 
 2. Add any additional ssh keys into `~/.ssh`
 

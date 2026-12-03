@@ -11,7 +11,8 @@ dotfiles_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
 
-printf '%s\n' 'Host included-host' '  User included-user' >"${tmp}/config.local"
+printf '%s\n' 'Host included-host' '  User included-user' \
+  'Host classical-host' '  KexAlgorithms curve25519-sha256' >"${tmp}/config.local"
 sed "s|~/.ssh/config.local|${tmp}/config.local|" \
   "${dotfiles_root}/stowed-files/ssh/.ssh/config" >"${tmp}/config"
 
@@ -44,5 +45,8 @@ expect dev-blog 'forwardagent no'
 # Names with a dot (another machine's containers, real servers) don't
 expect_no dev-blog.example.com proxycommand
 expect github.com 'user git'
+# Post-quantum key exchange only, unless config.local overrides it
+expect github.com 'kexalgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com'
+expect classical-host 'kexalgorithms curve25519-sha256'
 
 [[ ${failures} -eq 0 ]]
