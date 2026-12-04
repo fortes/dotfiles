@@ -15,10 +15,8 @@ fi
 
 if [[ "$(uname -s)" == Darwin ]]; then
   "${dotfiles_script_dir}/install_github_packages" gemini-api
-  # Media keys for MPD. Python 3.15 breaks its Core Foundation event loop
-  # (`_add_reader()` gets an unexpected `context`), so stay on the version
-  # it targets
-  uv tool install --quiet --force --refresh --python 3.12 mpd-now-playable
+  # Media keys and Now Playing for MPD, built from src/
+  "${dotfiles_script_dir}/install_mpd_now_playing"
 else
   # Debian's are missing or too old for git, the shell, init.lua, notes and yazi.
   # Codex, agy and Claude Code are for quick questions on servers too

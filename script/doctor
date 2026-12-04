@@ -175,10 +175,10 @@ check_mac() {
   else
     warn "Apple's container service isn't running; dev starts it, or: container system start"
   fi
-  if launchctl print "gui/$(id -u)/local.mpd-now-playable" >/dev/null 2>&1; then
-    ok "mpd-now-playable is loaded"
+  if launchctl print "gui/$(id -u)/local.mpd-now-playing" >/dev/null 2>&1; then
+    ok "mpd-now-playing is loaded"
   else
-    warn "mpd-now-playable isn't loaded: launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.mpd-now-playable.plist"
+    warn "mpd-now-playing isn't loaded: launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.mpd-now-playing.plist"
   fi
 }
 

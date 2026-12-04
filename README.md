@@ -210,10 +210,10 @@ clean those up:
   ```sh
   brew services start mpdscribble
   ```
-- Media keys and Control Centre's Now Playing control MPD through `mpd-now-playable`. Setup writes its LaunchAgent; start it once and it runs at login after that:
+- Media keys and Control Centre's Now Playing control MPD through `mpd-now-playing` (`src/mpd-now-playing`). `script/update` builds it and writes its LaunchAgent; start it once and it runs at login after that:
 
   ```sh
-  launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/local.mpd-now-playable.plist
+  launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/local.mpd-now-playing.plist
   ```
 
 ### Debian Server / Crostini

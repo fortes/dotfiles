@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Switches MPD between the server's library and the albums on this Mac, e.g.
 # on a plane. Both listen on the same port, so rmpc, mpc, mpdscribble and
-# mpd-now-playable keep working
+# mpd-now-playing keep working
 
 set -euo pipefail
 

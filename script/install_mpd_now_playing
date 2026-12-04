@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Build src/mpd-now-playing, which lets media keys and Now Playing control
+# MPD, and write its LaunchAgent. Restarts it when it's running; the first
+# start is `launchctl bootstrap`, as the README says.
+#
+# Usage: install_mpd_now_playing
+
+set -euo pipefail
+
+# shellcheck source=script/lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+install_mpd_now_playing() {
+  local -r label="local.mpd-now-playing"
+  local -r src="${dotfiles_script_dir}/../src/mpd-now-playing"
+  local -r app="$HOME/Applications/MPDNowPlaying.app"
+  local -r plist="$HOME/Library/LaunchAgents/${label}.plist"
+
+  # An app bundle, since Now Playing shows the publishing app's name. swiftc
+  # comes with the Command Line Tools that Homebrew needs anyway
+  mkdir -p "${app}/Contents/MacOS" "${app}/Contents/Resources"
+  cp "${src}/Info.plist" "${app}/Contents/"
+  cp "${src}/AppIcon.icns" "${app}/Contents/Resources/"
+  swiftc -O -o "${app}/Contents/MacOS/mpd-now-playing" "${src}/main.swift"
+  # Seals Info.plist and the icon to the app. Santa kills codesign when an AI
+  # agent runs it, but not from a terminal
+  codesign --force --sign - "${app}"
+  # Otherwise Launch Services can keep showing the old icon
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "${app}"
+
+  # Written here rather than stowed, since launchd needs absolute paths
+  mkdir -p "$HOME/Library/LaunchAgents"
+  cat >"${plist}" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${label}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>${app}/Contents/MacOS/mpd-now-playing</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardErrorPath</key>
+  <string>$HOME/Library/Logs/mpd-now-playing.log</string>
+</dict>
+</plist>
+EOF
+
+  if launchctl print "gui/$(id -u)/${label}" >/dev/null 2>&1; then
+    launchctl kickstart -k "gui/$(id -u)/${label}"
+  fi
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  install_mpd_now_playing "${@}"
+fi
