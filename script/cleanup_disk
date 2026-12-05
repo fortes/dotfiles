@@ -12,7 +12,7 @@ Usage: $(basename "$0") [OPTIONS]
 Free up disk space by cleaning up package manager caches, etc
 
 Options:
-  --volumes     Also prune unused container volumes (Docker/Podman)
+  --volumes     Also prune unused container volumes (Docker, Podman, Apple's container)
   -h, --help    Show this help message
 
 EOF
@@ -60,6 +60,20 @@ cleanup_podman() {
   fi
 }
 
+cleanup_apple_container() {
+  if command -v container >/dev/null 2>&1 && container system status >/dev/null 2>&1; then
+    echo "Cleaning up Apple's container..."
+    # Images only, as with Podman. Deleting the builder drops its build cache;
+    # the next build starts a new one
+    container image prune --all
+    container builder delete --force 2>/dev/null || true
+    if [[ "${PRUNE_VOLUMES}" -eq 1 ]]; then
+      echo "Pruning Apple's container volumes..."
+      container volume prune
+    fi
+  fi
+}
+
 cleanup_bun() {
   if command -v bun >/dev/null 2>&1; then
     echo "Cleaning up bun cache..."
@@ -102,6 +116,7 @@ main() {
   cleanup_brew
   cleanup_docker
   cleanup_podman
+  cleanup_apple_container
   cleanup_bun
   cleanup_npx
   cleanup_pnpm

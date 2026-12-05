@@ -36,10 +36,6 @@ CMD ["bash", "--login"]
 
 FROM base AS dev
 ARG USER_NAME DEBIAN_FRONTEND=noninteractive
-ENV LANG=en_US.UTF-8 \
-    LANGUAGE=en_US:en \
-    LC_ALL=en_US.UTF-8
-
 # The host apt list minus `# host-only` lines, with backports enabled as
 # setup_linux does on hosts. This layer only rebuilds when
 # the list changes, which keeps apt downloads cached.
@@ -59,6 +55,11 @@ RUN set -eux; \
     | xargs -r apt-get install -qq --no-install-recommends -y; \
   rm -rf /var/lib/apt/lists/* /tmp/apt-packages.txt; \
   sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen && locale-gen
+
+# Only once locale-gen has made it, so apt's perl doesn't warn about it
+ENV LANG=en_US.UTF-8 \
+    LANGUAGE=en_US:en \
+    LC_ALL=en_US.UTF-8
 
 # Codex requires CODEX_HOME to exist. Pushes go through gh (a `gh auth login`
 # saved in /state/gh, or the container's GH_TOKEN), so containers never need
