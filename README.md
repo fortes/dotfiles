@@ -327,27 +327,6 @@ It's saved in `/state/gh`, so every `--shared-state` container is signed in at o
 
 Claude Code and agy update themselves. On Linux, `script/update` updates Codex (always the newest release, skipping the cooldown) and the rest; containers can also move to a new image. On the Mac, `brew upgrade` covers the casks, and `script/update` covers gemini-api.
 
-#### Other model providers
-
-Point Claude Code at another Anthropic-compatible provider from a container of its own, so the provider's key is all that container holds and no other container's `claude` changes. For example, [OpenInfer](https://console.openinfer.ai/docs/getting-started/coding-agents): `dev create openinfer`, then in `~/containers/openinfer/env`:
-
-```sh
-ANTHROPIC_BASE_URL=https://api.openinfer.ai
-ANTHROPIC_AUTH_TOKEN=REPLACE_ME
-# Empty rather than unset, so Claude Code uses the token above
-ANTHROPIC_API_KEY=
-ANTHROPIC_MODEL=@oi/GLM-5.3-Flash
-ANTHROPIC_DEFAULT_OPUS_MODEL=@oi/GLM-5.3-Flash
-ANTHROPIC_DEFAULT_SONNET_MODEL=@oi/GLM-5.3-Flash
-ANTHROPIC_DEFAULT_HAIKU_MODEL=@oi/Qwen3.5-9B
-CLAUDE_CODE_SUBAGENT_MODEL=@oi/GLM-5.3-Flash
-# The model's real context window, compacting at about three quarters of it
-CLAUDE_CODE_MAX_CONTEXT_TOKENS=131072
-CLAUDE_CODE_AUTO_COMPACT_WINDOW=98304
-```
-
-Check the provider's terms before giving it code: only clone repos into that container that you'd be fine sending there.
-
 #### GitHub access
 
 A container's GitHub login (`gh auth login`, shared across `--shared-state` containers, or a `GH_TOKEN` in its `env`, which wins) decides who its pushes come from. Pick per container:

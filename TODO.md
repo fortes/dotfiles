@@ -12,9 +12,6 @@ Deferred from the branch's testing, to fix forward.
 - [ ] **Try the agent bot's GitHub flow** (task)
   - `new-github-repo fortes/throwaway-test` with `DOTFILES_AGENT_BOT` set, the bot's token in a container's `env`, a PR from the container, and your approval being dismissed by a new commit. Rulesets on private repos need GitHub Pro
 
-- [ ] **Try another model provider in a container** (task)
-  - The README's OpenInfer block in a container's `env`, then `claude`
-
 ### Priority 1 (High)
 
 - [ ] **Ship agent config into containers** (feature)
