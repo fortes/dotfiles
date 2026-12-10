@@ -145,7 +145,7 @@ clean those up:
   ```sh
   brew install --cask 1password chatgpt claude firefox ghostty google-chrome obsidian raycast
   # Optional
-  brew install --cask antigravity antigravity-cli
+  brew install --cask antigravity antigravity-cli tailscale-app
   # Personal machines
   brew install --cask plexamp signal
   ```
