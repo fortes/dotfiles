@@ -76,20 +76,8 @@ Deferred from the branch's testing, to fix forward.
 - [ ] **Stop the agent bot from pushing workflow changes** (task)
   - `new-github-repo` only warns that the bot's pushes run `.github/workflows/` changes before review. A push ruleset restricting that path (admin bypass) and read-only default workflow permissions could block it, if the plan allows it. While there, print the invite's ID-based accept command instead of the lookup pipeline
 
-- [ ] **Quiet the image build's locale warnings** (task)
-  - The Dockerfile sets `LANG`/`LC_ALL` before `locale-gen` runs, so apt prints perl's "Setting locale failed" during the package install. Set them after
-
-- [ ] **Clean Apple's container images in `cleanup_disk`** (task)
-  - It prunes Docker and podman, not Apple's `container` images and builder cache, which the Mac uses now
-
 - [ ] **Let a machine pick `dev create`'s default image** (feature)
   - A `DEV_IMAGE` in `~/.profile.local` (say `dotfiles`, a local build) instead of `ghcr.io/fortes/dotfiles:latest`, for working on the dotfiles themselves. An image named on the command line still wins
 
 - [ ] **Keep pnpm in the image** (task)
   - Each new container downloads pnpm on first use, since the image build clears Corepack's cache with `~/.cache`. Keep that cache, or `corepack prepare` into a folder the cleanup skips
-
-- [ ] **Get folke/sidekick.nvim working** (feature)
-  - Install and configure folke/sidekick.nvim plugin for Neovim
-
-- [ ] **Install m4xshen/hardtime.nvim for improving vim motions** (feature)
-  - Add hardtime.nvim plugin to help improve vim motion efficiency and habits
