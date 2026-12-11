@@ -247,7 +247,7 @@ if command_exists fzf; then
     output=$(
       fzf-history-source "$HISTFILE" \
         | FZF_DEFAULT_OPTS=$(__fzf_defaults "" "--ansi --delimiter='\t' --nth=2.. --scheme=history --bind=ctrl-r:toggle-sort --wrap-sign '"$'\t'"↳ ' --highlight-line --no-multi ${FZF_CTRL_R_OPTS-} --read0") \
-        FZF_DEFAULT_OPTS_FILE='' $(__fzfcmd) --query "$READLINE_LINE"
+          FZF_DEFAULT_OPTS_FILE='' $(__fzfcmd) --query "$READLINE_LINE"
     ) || return
     READLINE_LINE=${output#*$'\t'}
     READLINE_POINT=0x7fffffff
