@@ -77,7 +77,7 @@ setup_locale() {
   declare -r locale="en_US.UTF-8"
 
   # Check generated locales rather than $LANG, which SSH may forward from the client
-  if ! locale -a 2>/dev/null | grep -qi '^en_us\.utf-\?8$'; then
+  if ! grep -qi '^en_us\.utf-\?8$' < <(locale -a 2>/dev/null); then
     echo "Generating locale ${locale} (requires sudo)"
     sudo sed -i 's/^# *en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
     sudo locale-gen

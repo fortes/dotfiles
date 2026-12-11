@@ -26,7 +26,7 @@ make test         # shellcheck, shfmt and what the SSH config resolves to (also 
 
 Shell startup: `.profile` (environment, PATH, helpers, `IS_DOCKER`; sources `.profile.local` last) → `.bashrc` (interactive; sources `.profile`) → `.aliases`.
 
-Neovim: `init.lua` sources `~/.vimrc`; Neovim 0.12+ loads plugins with the built-in `vim.pack`, while older versions use the base Vim config.
+Neovim: `init.lua` sources `~/.vimrc`; Neovim 0.13+ loads plugins with the built-in `vim.pack`, while older versions use the base Vim config.
 The Obsidian vault is `$NOTES_DIR` (default `~/notes`); `notes` in `.aliases` opens it.
 
 ## Conventions

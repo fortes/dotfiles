@@ -22,7 +22,7 @@ install_yazi_plugins() {
   echo "Updating yazi plugins …"
   ya pkg upgrade
   for plugin in "${PLUGINS[@]}"; do
-    if ! ya pkg list | grep -q "${plugin}"; then
+    if ! grep -q "${plugin}" < <(ya pkg list); then
       echo "Installing yazi plugin ${plugin}"
       ya pkg add "${plugin}"
     fi

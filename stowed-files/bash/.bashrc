@@ -241,13 +241,15 @@ if command_exists fzf; then
   # its options (height, FZF_CTRL_R_OPTS) and tmux popups. No Shift-Delete or
   # Alt-R
   __fzf_history_with_time() {
-    local output
+    local opts output
     # Not there until the first command is saved
     [[ -r "$HISTFILE" ]] || return
+    # Set apart so the pipeline fits one continuation line, which shfmt 3.8
+    # and 3.15 indent differently
+    opts=$(__fzf_defaults "" "--ansi --delimiter='\t' --nth=2.. --scheme=history --bind=ctrl-r:toggle-sort --wrap-sign '"$'\t'"↳ ' --highlight-line --no-multi ${FZF_CTRL_R_OPTS-} --read0")
     output=$(
       fzf-history-source "$HISTFILE" \
-        | FZF_DEFAULT_OPTS=$(__fzf_defaults "" "--ansi --delimiter='\t' --nth=2.. --scheme=history --bind=ctrl-r:toggle-sort --wrap-sign '"$'\t'"↳ ' --highlight-line --no-multi ${FZF_CTRL_R_OPTS-} --read0") \
-        FZF_DEFAULT_OPTS_FILE='' $(__fzfcmd) --query "$READLINE_LINE"
+        | FZF_DEFAULT_OPTS=$opts FZF_DEFAULT_OPTS_FILE='' $(__fzfcmd) --query "$READLINE_LINE"
     ) || return
     READLINE_LINE=${output#*$'\t'}
     READLINE_POINT=0x7fffffff

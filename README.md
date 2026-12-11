@@ -98,11 +98,10 @@ usable straight away, but anything that already ran during that startup won't
 pick them up — the file you opened has had its `FileType` autocmds fire before
 any parser existed — so `:restart` once it finishes.
 
-Afterwards, to update plugins, rebuild native components (the fzf sorter) and
-refresh parsers:
+Afterwards, to update plugins and refresh parsers:
 
 ```vim
-:lua vim.pack.update()
+:packupdate
 " Must do `:write` to accept the updates, then `:restart`
 ```
 
@@ -112,7 +111,7 @@ Dropping a plugin from `init.lua` stops it loading but leaves it on disk. To
 clean those up:
 
 ```vim
-:lua vim.pack.del(vim.iter(vim.pack.get()):filter(function(p) return not p.active end):map(function(p) return p.spec.name end):totable())
+:packdel ++all
 ```
 
 ### Firefox

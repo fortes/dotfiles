@@ -19,7 +19,7 @@ sed "s|~/.ssh/config.local|${tmp}/config.local|" \
 failures=0
 # Expect `ssh -G` for host $1 to have line $2
 expect() {
-  if ssh -F "${tmp}/config" -G "$1" 2>/dev/null | grep -qxF "$2"; then
+  if grep -qxF "$2" < <(ssh -F "${tmp}/config" -G "$1" 2>/dev/null); then
     echo "  ok    $1: $2"
   else
     echo "  FAIL  $1: expected $2" >&2
@@ -28,7 +28,7 @@ expect() {
 }
 # Expect `ssh -G` for host $1 to have no line starting with $2
 expect_no() {
-  if ssh -F "${tmp}/config" -G "$1" 2>/dev/null | grep -q "^$2"; then
+  if grep -q "^$2" < <(ssh -F "${tmp}/config" -G "$1" 2>/dev/null); then
     echo "  FAIL  $1: unexpected $2" >&2
     failures=$((failures + 1))
   else

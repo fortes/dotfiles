@@ -133,7 +133,7 @@ check_private_files() {
       fail "~/${file} isn't private; chmod 600 ~/${file}"
     else
       private+=("~/${file}")
-      if grep -v '^\s*#' "${HOME}/${file}" | grep -q REPLACE_ME; then
+      if grep -q REPLACE_ME < <(grep -v '^\s*#' "${HOME}/${file}"); then
         warn "~/${file} still has REPLACE_MEs to fill in"
       fi
     fi
