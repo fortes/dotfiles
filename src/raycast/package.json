@@ -24,8 +24,8 @@
     }
   ],
   "dependencies": {
-    "@raycast/api": "^1.100.0",
-    "@raycast/utils": "^1.19.0"
+    "@raycast/api": "^2.16.1",
+    "@raycast/utils": "^2.3.3"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
