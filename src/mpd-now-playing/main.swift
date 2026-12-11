@@ -26,20 +26,36 @@ enum MPDError: Error {
 // MPD's text protocol: a command per line, answered by `key: value` lines and
 // then `OK`, or a single `ACK ...` line. Pictures come as `binary: <size>`
 // followed by that many raw bytes.
+//
+// A plain socket rather than Foundation's Stream, whose blocking reads give
+// up after 75 seconds, which would drop the connection waiting in `idle`
 final class MPD {
-  private let input: InputStream
-  private let output: OutputStream
+  private let socket: Int32
   private var buffer = Data()
 
   init() throws {
-    var input: InputStream?
-    var output: OutputStream?
-    Stream.getStreamsToHost(withName: host, port: port, inputStream: &input, outputStream: &output)
-    guard let input, let output else { throw MPDError.connection("no streams for \(host):\(port)") }
-    self.input = input
-    self.output = output
-    input.open()
-    output.open()
+    var hints = addrinfo()
+    hints.ai_socktype = SOCK_STREAM
+    var addresses: UnsafeMutablePointer<addrinfo>?
+    let status = getaddrinfo(host, String(port), &hints, &addresses)
+    guard status == 0 else { throw MPDError.connection(String(cString: gai_strerror(status))) }
+    defer { freeaddrinfo(addresses) }
+    var connected: Int32 = -1
+    var address = addresses
+    while let current = address?.pointee, connected < 0 {
+      let fd = Darwin.socket(current.ai_family, current.ai_socktype, current.ai_protocol)
+      if fd >= 0 && connect(fd, current.ai_addr, current.ai_addrlen) == 0 {
+        connected = fd
+      } else if fd >= 0 {
+        close(fd)
+      }
+      address = current.ai_next
+    }
+    guard connected >= 0 else { throw MPDError.connection(String(cString: strerror(errno))) }
+    socket = connected
+    // Writing after MPD hangs up would otherwise kill the process
+    var on: Int32 = 1
+    setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
     let greeting = try readLine()
     guard greeting.hasPrefix("OK MPD") else { throw MPDError.connection("unexpected greeting: \(greeting)") }
     // Pictures otherwise come 8 KB at a time, and MPD reopens the file over
@@ -48,16 +64,15 @@ final class MPD {
   }
 
   deinit {
-    input.close()
-    output.close()
+    close(socket)
   }
 
   func command(_ line: String) throws -> (pairs: [(String, String)], binary: Data) {
     let bytes = Array((line + "\n").utf8)
     var written = 0
     while written < bytes.count {
-      let n = bytes[written...].withUnsafeBufferPointer { output.write($0.baseAddress!, maxLength: $0.count) }
-      if n <= 0 { throw MPDError.connection(output.streamError?.localizedDescription ?? "write failed") }
+      let n = bytes[written...].withUnsafeBufferPointer { write(socket, $0.baseAddress!, $0.count) }
+      if n <= 0 { throw MPDError.connection(String(cString: strerror(errno))) }
       written += n
     }
     var pairs: [(String, String)] = []
@@ -105,8 +120,9 @@ final class MPD {
 
   private func fill() throws {
     var chunk = [UInt8](repeating: 0, count: 65536)
-    let n = input.read(&chunk, maxLength: chunk.count)
-    if n <= 0 { throw MPDError.connection(input.streamError?.localizedDescription ?? "connection closed") }
+    let n = read(socket, &chunk, chunk.count)
+    if n < 0 { throw MPDError.connection(String(cString: strerror(errno))) }
+    if n == 0 { throw MPDError.connection("connection closed") }
     buffer.append(contentsOf: chunk[..<n])
   }
 
