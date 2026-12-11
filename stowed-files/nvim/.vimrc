@@ -121,8 +121,9 @@ if !has('nvim')
   set lazyredraw
 endif
 
-" Wait just under a second before CursorHold is fired
-set updatetime=750
+" CursorHold delay. Nvim 0.13 waits for it before showing the cursor line's
+" diagnostic virtual lines
+set updatetime=300
 
 " No bells, and nvim's 50ms keycode timeout. Top-level rather than in the Vim
 " block above so vim.tiny, which skips `if` blocks, gets them too
@@ -168,8 +169,8 @@ endif
 if has('nvim')
   augroup HighlightedYank
     autocmd!
-    " `vim.hl` was `vim.highlight` before nvim 0.11
-    autocmd TextYankPost * lua (vim.hl or vim.highlight).on_yank {on_visual=false}
+    " `vim.hl` was `vim.highlight` before nvim 0.11; 0.13 renamed `on_yank`
+    autocmd TextYankPost * lua local hl = vim.hl or vim.highlight; (hl.hl_op or hl.on_yank)({on_visual=false})
   augroup END
 else
   " Ships with recent Vim 9.1 patches
@@ -235,8 +236,10 @@ augroup auto_save
   autocmd!
   " Frequently save automatically
   autocmd BufLeave,FocusLost,InsertLeave,TextChanged * silent! wall
-  " Check for file changes
-  autocmd BufEnter,BufWinEnter,CursorHold,FocusGained * silent! checktime
+  " Check for file changes. Nvim 0.13's 'autoread' watches files itself
+  if !has('nvim-0.13')
+    autocmd BufEnter,BufWinEnter,CursorHold,FocusGained * silent! checktime
+  endif
 augroup END
 
 " Support mac files. Set in full, since Debian's `vi` (vim.tiny) runs in
@@ -554,13 +557,13 @@ xnoremap <cr> :
 nnoremap <M-cr> <cr>
 xnoremap <M-cr> <cr>
 
-" Close quickfix & help with q, Escape, or Control-C
-" Also, keep default <cr> binding
+" Close quickfix, help & nvim 0.13's directory listings with q, Escape, or
+" Control-C. Also, keep default <cr> binding
 augroup easy_close
   autocmd!
-  autocmd FileType help,qf,checkhealth,dirvish nnoremap <buffer> q :q<cr>
-  autocmd FileType help,qf,checkhealth,dirvish nnoremap <buffer> <Esc> :q<cr>
-  autocmd FileType help,qf,checkhealth,dirvish nnoremap <buffer> <C-c> :q<cr>
+  autocmd FileType help,qf,checkhealth,directory nnoremap <buffer> q :q<cr>
+  autocmd FileType help,qf,checkhealth,directory nnoremap <buffer> <Esc> :q<cr>
+  autocmd FileType help,qf,checkhealth,directory nnoremap <buffer> <C-c> :q<cr>
   " Undo <cr> -> : shortcut
   autocmd FileType help,qf,checkhealth nnoremap <buffer> <cr> <cr>
 augroup END

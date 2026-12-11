@@ -10,11 +10,11 @@ local function source_local_config()
   end
 end
 
--- Everything below assumes nvim 0.12+ (`vim.pack`, `tsc --lsp`, ...). Older
--- builds, like the ones distros ship, keep the plugin-free ~/.vimrc setup
-if vim.fn.has('nvim-0.12') == 0 then
+-- Everything below assumes nvim 0.13+ (`vim.pack`, the `dir` browser, ...).
+-- Older builds, like the ones distros ship, keep the plugin-free ~/.vimrc setup
+if vim.fn.has('nvim-0.13') == 0 then
   -- Short enough to not trigger a hit-enter prompt in an 80-column terminal
-  vim.notify('nvim < 0.12: ~/.vimrc only, no plugins/LSP', vim.log.levels.WARN)
+  vim.notify('nvim < 0.13: ~/.vimrc only, no plugins/LSP', vim.log.levels.WARN)
   source_local_config()
   return
 end
@@ -35,8 +35,8 @@ if vim.fn.isdirectory(notes_dir) == 1 then
 end
 local in_notes = wikilinks.in_vault
 
--- The vault's tabs come from its .editorconfig. A reload (`checktime` after a
--- script writes to a note) fires FileType after editorconfig has run, and the
+-- The vault's tabs come from its .editorconfig. A reload (after a script
+-- writes to a note) fires FileType after editorconfig has run, and the
 -- ftplugin's undo resets indent options to the globals, so re-apply it.
 -- Clear its BufWritePre hooks first, which each call would otherwise stack.
 vim.api.nvim_create_autocmd('FileType', {
@@ -48,7 +48,7 @@ vim.api.nvim_create_autocmd('FileType', {
       vim.api.nvim_clear_autocmds({
         group = 'nvim.editorconfig',
         event = 'BufWritePre',
-        buffer = ev.buf,
+        buf = ev.buf,
       })
       require('editorconfig').config(ev.buf)
     end
@@ -152,10 +152,10 @@ vim.api.nvim_create_autocmd('LspAttach', {
     end
 
     if client:supports_method('textDocument/references') then
-      -- grr default in Neovim 0.11, use upper case to use Telescope
+      -- grr default in Neovim 0.11, use upper case for the fzf-lua picker
       map('n', 'gRR', function()
-        require('telescope.builtin').lsp_references({ include_declaration = false })
-      end, { buffer = bufnr, desc = 'Telescope LSP references' })
+        require('fzf-lua').lsp_references({ includeDeclaration = false })
+      end, { buffer = bufnr, desc = 'Pick LSP references' })
       -- Match VSCode mapping
       map('n', '<s-f12>', vim.lsp.buf.references, {
         buffer = bufnr,
@@ -212,7 +212,8 @@ map('n', 'yog', function()
   end
 end, { desc = 'Toggle grammar (harper) hints' })
 
--- Run `:lua vim.pack.update()` to install/update plugins.
+-- Run `:packupdate` to update plugins, `:packdel ++all` to delete ones no
+-- longer listed here.
 
 -- Treesitter parsers to keep installed. Parser names aren't filetypes (`.tsx`
 -- is filetype `typescriptreact` but parser `tsx`, `.sh` is `sh` but parser
@@ -234,8 +235,6 @@ vim.api.nvim_create_autocmd('PackChanged', {
     local spec = ev.data.spec
     local kind = ev.data.kind
     if kind == 'delete' then return end
-
-    local path = ev.data.path
 
     if spec.name == 'nvim-treesitter' then
       -- On a fresh install PackChanged fires before the plugin is on
@@ -266,21 +265,6 @@ vim.api.nvim_create_autocmd('PackChanged', {
         end
       end
     end
-
-    if spec.name == 'telescope-fzf-native.nvim' then
-      vim.notify('Building telescope-fzf-native...', vim.log.levels.INFO)
-      vim.system({ 'make', '-C', path }, { text = true }, function(result)
-        if result.code ~= 0 then
-          -- vim.notify can't be called in a libuv callback
-          vim.schedule(function()
-            vim.notify(
-              'telescope-fzf-native build failed:\n' .. (result.stderr or ''),
-              vim.log.levels.ERROR
-            )
-          end)
-        end
-      end)
-    end
   end,
 })
 
@@ -295,10 +279,7 @@ end
 
 -- Plugin declarations
 
--- Utilities used by many plugins
-use('https://github.com/nvim-lua/plenary.nvim')
-
--- Icons (used by which-key, telescope, etc)
+-- Icons (used by which-key, fzf-lua, etc)
 use('https://github.com/nvim-tree/nvim-web-devicons', function()
   require('nvim-web-devicons').setup({})
 end)
@@ -442,8 +423,8 @@ use({ src = 'https://github.com/nvim-treesitter/nvim-treesitter', version = 'mai
       -- query and the parser disagree on node types — e.g. mid-`:TSUpdate`,
       -- when new queries are already on the runtimepath but the old parser is
       -- still on disk. Unprotected, that error aborts every later FileType
-      -- handler for the buffer: autopairs, autotag, obsidian, dirvish,
-      -- fugitive. One pcall covers both, and degrades in the right order —
+      -- handler for the buffer: autopairs, autotag, obsidian, fugitive. One
+      -- pcall covers both, and degrades in the right order —
       -- highlighting survives a broken `indents` query.
       local ok, err = pcall(function()
         vim.treesitter.start(ev.buf, parser:lang())
@@ -514,99 +495,72 @@ use('https://github.com/Wansmer/treesj', function()
   map('n', '<leader>m', require('treesj').toggle, { desc = 'Toggle node join' })
 end)
 
--- Fuzzy finder for files, grep, buffers, etc
-use('https://github.com/nvim-telescope/telescope.nvim', function()
-  local telescope = require('telescope')
-  local actions = require('telescope.actions')
-  local action_layout = require('telescope.actions.layout')
+-- Fuzzy finder for files, grep, buffers, etc, and vim.ui.select prompts. It
+-- runs the fzf binary, so ~/.fzf-default-options applies here too
+use('https://github.com/ibhagwan/fzf-lua', function()
+  local fzf = require('fzf-lua')
 
-  telescope.setup({
-    defaults = {
-      -- Show all mappings via <C-/>
-      mappings = {
-        i = {
-          ['<Esc>'] = actions.close,
-          ['<M-p>'] = action_layout.toggle_preview,
-        },
-        n = {
-          ['<M-p>'] = action_layout.toggle_preview,
-        },
-      },
-      vimgrep_arguments = {
-        'rg',
-        '--color=never',
-        '--no-heading',
-        '--with-filename',
-        '--line-number',
-        '--column',
-        '--smart-case',
-        -- Raise ripgrep/rc's 160-column cap for prose without dumping minified lines
-        '--max-columns=2000',
-        '--trim', -- Remove leading indentation
+  fzf.setup({
+    ui_select = {},
+    fzf_colors = true,
+    -- Same thin gray borders and plain titles as other floats (see base16)
+    hls = {
+      border = 'FloatBorder',
+      preview_border = 'FloatBorder',
+      title = 'FloatTitle',
+      preview_title = 'FloatTitle',
+    },
+    keymap = {
+      -- `true` keeps the default keys too (<F1> lists them)
+      builtin = { true, ['<M-p>'] = 'toggle-preview' },
+      fzf = { true, ['alt-p'] = 'toggle-preview' },
+    },
+    -- quotepath=false, or git quotes and octal-escapes non-ASCII file names
+    -- (thousands in the vault), which then don't open
+    git = {
+      files = { cmd = 'git -c core.quotepath=false ls-files --exclude-standard --cached --others' },
+      status = {
+        cmd = 'git -c color.status=false -c core.quotepath=false --no-optional-locks'
+          .. ' status --porcelain=v1 -u',
       },
     },
-    extensions = {
-      fzf = {
-        fuzzy = true,
-        override_generic_sorter = true,
-        override_file_sorter = true,
-        case_mode = 'smart_case',
-      },
-    },
-    pickers = {
-      find_files = { hidden = true },
-      git_files = { show_untracked = true },
-      live_grep = {
-        additional_args = function() return { '--hidden' } end,
-      },
+    grep = {
+      -- --max-columns raises ripgrep/rc's 160-column cap for prose without
+      -- dumping minified lines. fzf-lua appends the query, so `-e` goes last
+      rg_opts = '--column --line-number --no-heading --color=always --smart-case'
+        .. ' --max-columns=2000 --trim --hidden -e',
     },
   })
 
-  -- fzf-native requires a compiled library; silently skip until first build
-  -- (run :lua vim.pack.update() to trigger the PackChanged build hook)
-  pcall(telescope.load_extension, 'fzf')
-  telescope.load_extension('ui-select')
-
-  -- Fallback to file search if not in a git repo. git_files is async so
-  -- pcall around it doesn't catch "not a git repo" — check up front.
   local function project_files()
-    if vim.fs.root(0, '.git') then
-      require('telescope.builtin').git_files({
-        use_git_root = true,
-        show_untracked = true,
-      })
+    local root = vim.fs.root(0, '.git')
+    if root then
+      fzf.git_files({ cwd = root })
     else
-      require('telescope.builtin').find_files({ hidden = true })
+      fzf.files()
     end
   end
 
-  local builtin = require('telescope.builtin')
-  map('n', '<leader>t', builtin.builtin, { desc = 'Telescope pickers' })
-  map('n', 'z=', builtin.spell_suggest, { desc = 'Spelling suggestions' })
+  map('n', '<leader>t', fzf.builtin, { desc = 'fzf-lua pickers' })
   map('n', '<c-p>', project_files, { desc = 'Project files' })
-  map('n', '<m-b>', builtin.buffers, { desc = 'Buffers' })
-  map('n', '<m-g>', builtin.git_status, { desc = 'Git status' })
-  map('n', '<m-m>', builtin.marks, { desc = 'Marks' })
-  map('n', '<m-p>', builtin.oldfiles, { desc = 'Old files' })
-  map('n', '<m-r>', builtin.registers, { desc = 'Registers' })
-  -- Replace lgrep bindings from ~/.vimrc with live grepping and selection
+  map('n', '<m-b>', fzf.buffers, { desc = 'Buffers' })
+  map('n', '<m-g>', fzf.git_status, { desc = 'Git status' })
+  map('n', '<m-m>', fzf.marks, { desc = 'Marks' })
+  map('n', '<m-p>', fzf.oldfiles, { desc = 'Old files' })
+  map('n', '<m-r>', fzf.registers, { desc = 'Registers' })
+  -- Live grep the word or selection (Vim gets :lgrep versions from ~/.vimrc).
+  -- `search` text is matched literally; <C-g> switches to fuzzy filtering
   map('n', '<leader>*', function()
-    builtin.live_grep({ default_text = vim.fn.expand('<cword>') })
+    fzf.live_grep({ search = vim.fn.expand('<cword>') })
   end, { desc = 'Live grep current word' })
   map('x', '<leader>*', function()
     local text = table.concat(
       vim.fn.getregion(vim.fn.getpos('v'), vim.fn.getpos('.'), { type = vim.fn.mode() }),
       '\n'
     )
-    builtin.live_grep({ default_text = text })
+    fzf.live_grep({ search = text })
   end, { desc = 'Live grep selection' })
 end)
-
--- Native FZF sorting for telescope (built via PackChanged after :lua vim.pack.update())
-use('https://github.com/nvim-telescope/telescope-fzf-native.nvim')
-
--- Use telescope for vim.ui.select prompts
-use('https://github.com/nvim-telescope/telescope-ui-select.nvim')
 
 -- Formatting (<leader>f for buffer, gq for selection)
 use('https://github.com/stevearc/conform.nvim', function()
@@ -754,7 +708,7 @@ use('https://github.com/obsidian-nvim/obsidian.nvim', function()
     -- Colocate pasted images with the note: `./` resolves relative to the
     -- current file, so people/Foo.md pastes into people/attachments/.
     attachments = { folder = './attachments' },
-    picker = { name = 'telescope.nvim' },
+    picker = { name = 'fzf-lua' },
     -- Use [[wikilinks]] with the shortest unambiguous path; auto_update
     -- rewrites existing references when renaming via :Obsidian rename
     link = { style = 'wiki', format = 'shortest', auto_update = true },
@@ -876,7 +830,10 @@ end)
 
 -- Show available keybindings, marks, registers (<leader>?)
 use('https://github.com/folke/which-key.nvim', function()
-  require('which-key').setup({})
+  require('which-key').setup({
+    -- Leave z= to Neovim, which picks through vim.ui.select (fzf-lua)
+    plugins = { spelling = { enabled = false } },
+  })
   map('n', '<leader>?', function()
     require('which-key').show({ global = false })
   end, { desc = 'Buffer Local Keymaps (which-key)' })
@@ -884,7 +841,7 @@ end)
 
 -- Git signs in gutter, blame, hunk navigation
 -- `[c` / `]c` to jump between hunks
--- <leader>hs to stage hunk, <leader>hp to preview hunk
+-- <leader>hs to stage hunk (or unstage, on a staged one), <leader>hp to preview
 use('https://github.com/lewis6991/gitsigns.nvim', function()
   require('gitsigns').setup({
     current_line_blame = true,
@@ -902,11 +859,11 @@ use('https://github.com/lewis6991/gitsigns.nvim', function()
         else gitsigns.nav_hunk('prev') end
       end, { buffer = bufnr, desc = 'Previous hunk' })
 
-      map('n', '<leader>hs', ':Gitsigns stage_hunk<CR>', { buffer = bufnr, desc = 'Stage hunk' })
+      -- On an already-staged hunk these unstage it (undo_stage_hunk is deprecated)
+      map('n', '<leader>hs', ':Gitsigns stage_hunk<CR>', { buffer = bufnr, desc = 'Stage/unstage hunk' })
       map('x', '<leader>hs', function()
         gitsigns.stage_hunk({ vim.fn.line('.'), vim.fn.line('v') })
-      end, { buffer = bufnr, desc = 'Stage hunk' })
-      map('n', '<leader>hS', ':Gitsigns undo_stage_hunk<CR>', { buffer = bufnr, desc = 'Unstage hunk' })
+      end, { buffer = bufnr, desc = 'Stage/unstage hunk' })
       map('n', '<leader>hp', ':Gitsigns preview_hunk<CR>', { buffer = bufnr, desc = 'Preview hunk' })
       map('n', '<leader>hi', ':Gitsigns preview_hunk_inline<CR>', { buffer = bufnr, desc = 'Preview hunk inline' })
       map('n', '<leader>hr', ':Gitsigns reset_hunk<CR>', { buffer = bufnr, desc = 'Reset hunk' })
@@ -916,7 +873,6 @@ use('https://github.com/lewis6991/gitsigns.nvim', function()
 
       map('n', '<leader>gB', ':Gitsigns blame_line<CR>', { buffer = bufnr, desc = 'Show blame for current line' })
       map('n', '<leader>gbl', ':Gitsigns toggle_current_line_blame<CR>', { buffer = bufnr, desc = 'Toggle current line blame' })
-      map('n', '<leader>gd', ':Gitsigns toggle_deleted<CR>', { buffer = bufnr, desc = 'Toggle deleted markers' })
       map('n', '<leader>gs', ':Gitsigns toggle_signs<CR>', { buffer = bufnr, desc = 'Toggle git signs' })
       map('n', '<leader>gw', ':Gitsigns toggle_word_diff<CR>', { buffer = bufnr, desc = 'Toggle word diff' })
     end,
@@ -932,30 +888,43 @@ use('https://github.com/tpope/vim-eunuch')
 -- Git integration (:Git, :Gblame, etc)
 use('https://github.com/tpope/vim-fugitive')
 
--- Better file browser (replaces netrw)
--- `-` to open parent dir, `x` to add to arglist, visual <Enter> to open all
-use('https://github.com/justinmk/vim-dirvish', function()
-  vim.o.autochdir = false
-  vim.g['loaded_netrwPlugin'] = 1
-  vim.api.nvim_create_autocmd('FileType', {
-    group = vim.api.nvim_create_augroup('dirvish_bindings', { clear = true }),
-    pattern = 'dirvish',
-    callback = function()
-      map('n', '<leader>T', function()
-        vim.cmd('call dirvish#open("tabedit", 0)')
-      end, { buffer = 0, desc = 'Open file in new tab' })
-      map('n', '<leader>s', function()
-        vim.cmd('call dirvish#open("split", 0)')
-      end, { buffer = 0, desc = 'Open file in split' })
-      map('n', '<leader>v', function()
-        vim.cmd('call dirvish#open("vsplit", 0)')
-      end, { buffer = 0, desc = 'Open file in vsplit' })
-    end,
-  })
-end)
+-- Built-in directory browser (`:help dir`): <CR> opens, `-` goes up, `o`/`a`
+-- split and keep focus in the listing. Netrw stays off
+vim.g.loaded_netrwPlugin = 1
+map('n', '-', '<Plug>(nvim-dir-up)', { desc = 'Open parent directory' })
 
--- Git status decorations in dirvish ([f/]f to jump between git files)
-use('https://github.com/kristijanhusak/vim-dirvish-git')
+-- Path of a listing's entry, escaped for Ex commands
+local function dir_entry(lnum)
+  local name = vim.fn.getline(lnum or '.'):gsub('/$', '')
+  return vim.fn.fnameescape(vim.fs.joinpath(vim.api.nvim_buf_get_name(0), name))
+end
+
+vim.api.nvim_create_autocmd('FileType', {
+  group = vim.api.nvim_create_augroup('dir_bindings', { clear = true }),
+  pattern = 'directory',
+  desc = 'Dirvish-style mappings that move to what they open',
+  callback = function(ev)
+    local opens = { ['<leader>T'] = 'tabedit', ['<leader>s'] = 'split', ['<leader>v'] = 'vsplit' }
+    for lhs, cmd in pairs(opens) do
+      map('n', lhs, function()
+        vim.cmd[cmd](dir_entry())
+      end, { buffer = ev.buf, desc = ':' .. cmd .. ' the entry' })
+    end
+    map('x', '<CR>', function()
+      local first, last = vim.fn.line('v'), vim.fn.line('.')
+      local paths = {}
+      for lnum = math.min(first, last), math.max(first, last) do
+        if not vim.fn.getline(lnum):match('/$') then
+          table.insert(paths, dir_entry(lnum))
+        end
+      end
+      vim.cmd.normal({ vim.keycode('<Esc>'), bang = true })
+      for _, path in ipairs(paths) do
+        vim.cmd.edit(path)
+      end
+    end, { buffer = ev.buf, desc = 'Open the selected files' })
+  end,
+})
 
 -- Surround text with quotes/parens/tags
 use('https://github.com/kylechui/nvim-surround', function()
@@ -993,7 +962,6 @@ use('https://github.com/windwp/nvim-autopairs', function()
   require('nvim-autopairs').setup({
     -- Use treesitter to check for pairs
     check_ts = true,
-    disable_filetype = { 'TelescopePrompt' },
   })
 end)
 
@@ -1010,7 +978,7 @@ use('https://github.com/kevinhwang91/nvim-bqf', function()
       border_chars = { '┃', '┃', '━', '━', '┏', '┓', '┗', '┛', '█' },
     },
     func_map = {
-      -- Disable default fzf mapping (we use telescope)
+      -- Needs junegunn/fzf's Vim plugin, which isn't installed
       fzffilter = '',
     },
   })
@@ -1022,23 +990,15 @@ use('https://github.com/RRethy/base16-nvim', function()
     return
   end
   local base16 = require('base16-colorscheme')
-  -- Otherwise base16 hides Telescope's borders
-  base16.with_config({ telescope_borders = true })
-  -- Thin gray borders and plain titles on every floating window, instead of
-  -- base16's text-colored borders and Telescope's colored title blocks. Again
+  -- Thin gray borders and plain titles on every floating window (fzf-lua's
+  -- too, through its `hls`), instead of base16's text-colored borders. Again
   -- whenever a base16 scheme loads, which resets them
   vim.api.nvim_create_autocmd('ColorScheme', {
     pattern = 'base16-*',
     callback = function()
       local c = base16.colors
-      local border = { fg = c.base03, bg = c.base00 }
-      local title = { fg = c.base04, bg = c.base00 }
-      for _, group in ipairs({ 'FloatBorder', 'TelescopeBorder', 'TelescopePromptBorder' }) do
-        vim.api.nvim_set_hl(0, group, border)
-      end
-      for _, group in ipairs({ 'FloatTitle', 'TelescopePromptTitle', 'TelescopeResultsTitle', 'TelescopePreviewTitle' }) do
-        vim.api.nvim_set_hl(0, group, title)
-      end
+      vim.api.nvim_set_hl(0, 'FloatBorder', { fg = c.base03, bg = c.base00 })
+      vim.api.nvim_set_hl(0, 'FloatTitle', { fg = c.base04, bg = c.base00 })
       -- The completion menu's border sits on its own background
       vim.api.nvim_set_hl(0, 'PmenuBorder', { fg = c.base03, bg = vim.api.nvim_get_hl(0, { name = 'Pmenu' }).bg })
     end,

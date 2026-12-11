@@ -102,6 +102,13 @@ export RIPGREP_CONFIG_PATH="$XDG_CONFIG_HOME/ripgrep/rc"
 # theme), for bat and delta
 export BAT_THEME="base16-256"
 
+# macOS starts shells at 256 open files, which Neovim's file watchers (autoread,
+# LSP) can run through. Only ever raise it, and only the soft limit: without -S
+# bash lowers the hard limit too, and nothing started from here can pass that
+if [ "$(uname -s)" = Darwin ] && [ "$(ulimit -n)" -lt 8192 ]; then
+  ulimit -Sn 8192
+fi
+
 if [ -z "${SSH_AUTH_SOCK:-}" ] && command_exists keychain; then
   # Don't prompt for password to load key if not already loaded. Starts only
   # ssh-agent by default; keychain 3 deprecated --agents and warns about it

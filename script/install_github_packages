@@ -300,7 +300,7 @@ install_neovim() {
   tar --no-same-owner -xzf "${file}" --strip-components=1 -C "$HOME/.local"
 
   echo "neovim stable installed"
-  echo "Run ':lua vim.pack.update()' in Neovim to install plugins"
+  echo "Plugins install on the first nvim launch; ':packupdate' updates them"
 }
 
 install_tree_sitter_cli() {
