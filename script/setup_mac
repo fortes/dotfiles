@@ -67,6 +67,8 @@ BREW_PACKAGES=(
   pngpaste
   ripgrep
   rmpc
+  # macOS's openrsync stalls on long --files-from lists (sync-albums)
+  rsync
   sad
   # For yazi
   sevenzip
