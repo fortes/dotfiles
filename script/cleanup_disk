@@ -59,7 +59,7 @@ cleanup_podman() {
       echo "Pruning Podman volumes..."
       podman volume prune -af
     fi
-    # A server's dev user has its own images, and each update copied in leaves
+    # A server's dev user builds its own images, and each rebuild leaves
     # the old one behind, untagged (README, The image). A dev user that isn't
     # set up for SSH yet is a normal state, so skip it rather than prompt or
     # stop the rest

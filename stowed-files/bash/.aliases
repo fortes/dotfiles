@@ -78,6 +78,13 @@ if command_exists rmpc && command_exists mpc; then
   }
 fi
 
+# On a server, dev containers belong to the dev user, reached over SSH for the
+# login session rootless podman needs (README, Linux: Podman). A command over
+# SSH skips the profile, so dev needs its full path
+if [[ "$(id -un)" != dev ]] && id dev >/dev/null 2>&1; then
+  alias devu='ssh -t dev@localhost .local/bin/dev'
+fi
+
 # Load local file if present
 if [ -f ~/.aliases.local ]; then
   # shellcheck source=/dev/null

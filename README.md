@@ -261,7 +261,7 @@ What keeps that boundary intact:
 
 #### Using containers
 
-`dev` (in `~/.local/bin`) wraps Apple's `container` on macOS and podman elsewhere. Containers run the `dotfiles` image, which each machine builds from its clone of this repo: `container build --tag dotfiles .` (`podman build` on Linux; a server's `dev` user gets a copy, see [The image](#the-image)). Then:
+`dev` (in `~/.local/bin`) wraps Apple's `container` on macOS and podman elsewhere. Containers run the `dotfiles` image, which each machine builds from its clone of this repo: `container build --tag dotfiles .` (`podman build` on Linux; on a server, as the `dev` user, see [The image](#the-image)). Then:
 
 ```sh
 dev create personal   # ~/containers/personal/{src,state,env} and the container
@@ -362,33 +362,34 @@ Once per server, from your own account (the host's `script/setup` already instal
 sudo adduser --disabled-password dev      # also gives it a subuid range for rootless podman
 sudo loginctl enable-linger dev           # otherwise its containers stop when it logs out
 sudo install --directory --owner=dev --group=dev --mode=700 ~dev/.ssh
-sudo tee --append ~dev/.ssh/authorized_keys <~/.ssh/id_ed25519.pub >/dev/null
+cat ~/.ssh/id_ed25519.pub ~/.ssh/authorized_keys | sudo tee --append ~dev/.ssh/authorized_keys >/dev/null
 sudo chown dev:dev ~dev/.ssh/authorized_keys
 ssh dev@localhost 'git clone https://github.com/fortes/dotfiles.git && dotfiles/script/stow'
 ```
 
-The first `ssh dev@localhost` asks you to accept the host key (an alias in `~/.bashrc.local` saves typing it). `dev` has no sudo, so stowing is all it needs: the `dev` helper and shell config. Your key also gets into `dev`'s containers after their next `dev recreate`, like every plain entry in its `authorized_keys`.
+That gives `dev` your server key, for `ssh dev@localhost`, and every key that can already log in as you, such as the Mac's for reaching containers from there (below). Add a machine's key later by appending it to `~dev/.ssh/authorized_keys` the same way. Containers copy the plain entries in that file when they're created or recreated. The first `ssh dev@localhost` asks you to accept the host key. `dev` has no sudo, so stowing is all it needs: the `dev` helper and shell config.
+
+From your account, `devu` (in `.aliases`, wherever a `dev` user exists) runs `dev` as that user: `devu create <name>`, `devu list`, `devu <name>` for a shell. `ssh dev-<name>` reaches the same containers.
 
 ##### The image
 
-Images are per account too, so `dev` can't see the `dotfiles` image your account built. Build it in your own clone, which containers can't write to, and copy it across:
+Images are per account too, so build it as `dev`, in its own clone (rootless builds need no sudo):
 
 ```sh
-podman build --tag dotfiles .                         # as you, in ~/dotfiles
-podman save dotfiles | ssh dev@localhost podman load
+ssh dev@localhost 'cd dotfiles && podman build --tag dotfiles .'
 ```
 
-Do the same to update it (after a `git pull`, or with `--no-cache` for newer tools), then move each container onto it: `ssh dev@localhost .local/bin/dev recreate <name>`, which keeps its `src`, logins and port. The old image stays in `dev`'s storage, untagged, until `script/cleanup_disk` (run as you) prunes it. A project's image `FROM dotfiles` gets built as you after that and copied the same way, under its own tag. Your account's copy of the image can stay; containers only ever run as `dev`.
+To update it, `git pull` in that clone first (or build with `--no-cache` for newer tools), then move each container onto it: `devu recreate <name>`, which keeps its `src`, logins and port. The old image stays behind, untagged, until `script/cleanup_disk` (run as you) prunes it. Build a project's image `FROM dotfiles` as `dev` the same way. Containers can write to `dev`'s clone, but anything that could tamper with it already has the `dev` account, so building there risks nothing more.
 
 ##### Moving containers to dev
 
-A container's files live in `~/containers/<name>` (`src/`, logins in `state/`, `env`, its port), so moving is copying that folder and recreating the container as `dev`. Set up `dev` and copy the container's image across first (`cat ~/containers/<name>/image` shows which; see above). Recreate copies `dev`'s `~/.ssh/authorized_keys` into the container, so it needs the keys you reach containers with. For a `dev` with no containers yet:
+A container's files live in `~/containers/<name>` (`src/`, logins in `state/`, `env`, its port), so moving is copying that folder and recreating the container as `dev`. Set up `dev` and build the container's image as `dev` first (`cat ~/containers/<name>/image` shows which; see above). Recreate copies `dev`'s `~/.ssh/authorized_keys` into the container, so it needs the keys you reach containers with. For a `dev` with no containers yet:
 
 ```sh
 podman rm --force default                  # as you: frees its port
 sudo cp --archive ~/containers ~dev/       # .ssh keeps the host key, so SSH doesn't complain
 sudo chown --recursive dev:dev ~dev/containers
-ssh dev@localhost .local/bin/dev recreate default
+devu recreate default
 podman unshare rm -rf ~/containers         # as you, once it works; root-owned files inside need unshare
 ```
 
