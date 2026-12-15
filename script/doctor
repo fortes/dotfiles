@@ -227,6 +227,12 @@ check_debian() {
   else
     warn "the dev user's containers stop when it logs out: sudo loginctl enable-linger dev"
   fi
+  # BatchMode never prompts, and doesn't record a host key it hasn't seen
+  if ssh -o BatchMode=yes -o ConnectTimeout=5 dev@localhost true 2>/dev/null; then
+    ok "you can SSH in as dev"
+  else
+    warn "can't SSH in as dev (README, Setting up the dev user)"
+  fi
   # Containers belong to whoever started them, and `dev` doesn't switch
   # accounts, so having the dev user doesn't mean it's used
   local name
