@@ -283,7 +283,7 @@ Inside, `claude`, `codex` and `agy` run without permission prompts by default, s
 
 Builds reuse cached install layers until the scripts or package lists change, so a rebuild doesn't always mean newer tools; `container build --no-cache --tag dotfiles .` (or `podman build`) refreshes everything. To move a container to a new build, keeping its `src`, `env`, logins and ports, rebuild, then `dev recreate personal`.
 
-Anything installed in a container outside `/workspaces` and `/state` is lost when it's recreated. Containers keep running until you stop them or the Mac restarts. An idle one uses almost no memory, but what's still running inside does (agents, dev servers, an app's SSH server), so `dev stop` the ones you're done with for a while.
+Anything installed in a container outside `/workspaces` and `/state` is lost when it's recreated, including the servers apps install in your home folder there when they connect over SSH (the Claude app's goes in `~/.claude/remote`); they reinstall on the next connection. Sign agents in from a shell in the container (`claude auth login`, `gh auth login`), and check that `claude auth status` still shows you signed in after a recreate: a homelab container once had its logins in `~/.claude` and `~/.config/gh` instead of `/state`, probably saved by a session the Claude app started over SSH, and lost them on recreate. Containers keep running until you stop them or the Mac restarts. An idle one uses almost no memory, but what's still running inside does (agents, dev servers, an app's SSH server), so `dev stop` the ones you're done with for a while. Disconnect apps first: one still connected over SSH starts the container again through `dev proxy`.
 
 #### Signing in agents
 
