@@ -350,7 +350,7 @@ It stays off until you want it: the service doesn't come back after a reboot or 
 
 #### Linux: Podman
 
-Podman runs containers rootless and is installed by `script/setup`, and `dev` uses it when Apple's `container` isn't there. Unlike Apple's VM per container, rootless Podman shares the host kernel, so on a server run dev containers as a separate user (`sudo adduser dev`) and SSH in as them. A container escape then lands in an account without your SSH keys or 1Password.
+Podman runs containers rootless and is installed by `script/setup`, and `dev` uses it on Linux. Unlike Apple's VM per container, rootless Podman shares the host kernel, so on a server run dev containers as a separate user (`sudo adduser dev`) and SSH in as them. A container escape then lands in an account without your SSH keys or 1Password.
 
 Rootless containers stop when their user logs out. Run `sudo loginctl enable-linger dev` to keep long-running ones alive. The `dev` user has no sudo, so it only clones the repo and runs `script/stow` for the `dev` helper and shell config; the host's own setup installed podman.
 
@@ -393,7 +393,7 @@ Host dev-*.homelab
 
 Both hops authenticate from the Mac using your usual keys and agent: first as `dev` on the server, then as `fortes` in the container. The container trusts plain public-key entries from the server account’s `~/.ssh/authorized_keys`; entries prefixed with options such as `restrict` or `from=` are skipped. Agent forwarding stays off on both hops. Settings under `Host homelab` apply only to the first hop; if your `IdentityFile` or `IdentityAgent` settings live there, repeat them in `Host dev-*.homelab` too. The shared config sets `IdentitiesOnly yes`, so an agent key needs a matching `IdentityFile` (a public-key file is enough when the private key lives in 1Password). Connecting may prompt your agent, unlike containers on the Mac itself.
 
-To avoid agent prompts, allow the Mac's container key into the `dev` account once (`ssh-copy-id -i ~/containers/.ssh/client_ed25519.pub dev@homelab`, after the Mac has run `dev create`) and set `IdentityFile ~/containers/.ssh/client_ed25519`, `IdentitiesOnly yes` and `IdentityAgent none` in the block, plus `-i ~/containers/.ssh/client_ed25519 -o IdentitiesOnly=yes -o IdentityAgent=none` on its inner `ssh`. That key has no passphrase, so it can then log in as `dev` there too, the account kept free of anything worth taking.
+To avoid agent prompts, allow the Mac's container key into the `dev` account once (`ssh-copy-id -i ~/containers/.ssh/client_ed25519.pub dev@homelab`; `dev create` makes the key, or on a Mac without Apple's container, `mkdir -p -m 700 ~/containers/.ssh && ssh-keygen -q -t ed25519 -N '' -f ~/containers/.ssh/client_ed25519`) and set `IdentityFile ~/containers/.ssh/client_ed25519`, `IdentitiesOnly yes` and `IdentityAgent none` in the block, plus `-i ~/containers/.ssh/client_ed25519 -o IdentitiesOnly=yes -o IdentityAgent=none` on its inner `ssh`. That key has no passphrase, so it can then log in as `dev` there too, the account kept free of anything worth taking.
 
 Then `ssh dev-blog.homelab` runs `dev proxy` there, which connects to the container `blog`. Its containers copy those plain public-key entries as of their last create or recreate, so after adding one there, `dev recreate` them. All of a machine's containers share one host key (in `~/containers/.ssh`), so reusing a name doesn't upset SSH.
 

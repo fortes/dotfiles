@@ -25,13 +25,7 @@ Note for the affected container: was its `state` a link? Are `claude/.credential
 
 ## 2. Switch to the branch
 
-First, still on `main`, make sure every container has its own port and SSH keys, since the branch no longer adds them on recreate:
-
-```sh
-ls ~/containers/*/port ~/containers/*/ssh/host_ed25519
-```
-
-For any container missing either, run `dev recreate <name>` now, before switching.
+First, still on `main`, run `script/doctor` as the account that runs containers, and `dev recreate` every container its "Dev containers" section says predates this setup. The branch drops that check along with what fixes it: a missing `port`, or a container's own old SSH host key, which a recreate on the branch would swap without clearing `known_hosts.dev`, so `ssh dev-<name>` would then fail with "REMOTE HOST IDENTIFICATION HAS CHANGED".
 
 Then, in each account's dotfiles clone that runs `dev` (and the admin account's, for `make test`):
 
