@@ -198,18 +198,13 @@ clean those up:
   ```sh
   mpd-sync
   ```
-- Load the Raycast extension in `src/raycast`, whose Play Albums command searches the same beets library: Enter replaces the queue with an album, ⌘↵ adds it to the end. Raycast keeps it after `npm run dev` exits (Ctrl-C); rerun that after changing it:
-
-  ```sh
-  cd ~/dotfiles/src/raycast && npm ci && npm run dev
-  ```
 - Offline, `mpd-offline on` swaps MPD to the albums synced from the server into `~/Music/albums`, with its own queue; `mpd-offline off` goes back to the server's library. Only local albums play, from rmpc, playlists or `play-albums`. Scrobbles wait in mpdscribble's journal until the network returns. Offline mode doesn't survive a reboot: run `mpd-offline on` again, or `mpd-offline off` to go back.
 - Scrobble MPD plays to Libre.fm and ListenBrainz: fill in the `REPLACE_ME`s in `~/.mpdscribble/mpdscribble.conf` (a private copy of the template, outside git), then start it:
 
   ```sh
   brew services start mpdscribble
   ```
-- Media keys and Control Centre's Now Playing control MPD through `mpd-now-playing` (`src/mpd-now-playing`). `script/update` builds it and writes its LaunchAgent; start it once and it runs at login after that:
+- Media keys and Control Centre's Now Playing control MPD through `mpd-now-playing` (`src/mpd-now-playing`). Opening it (Play Albums, in Spotlight or Raycast) shows an album picker that searches the same beets library as `play-albums`: Enter replaces the queue with an album, ⌘↵ adds it to the end. `script/update` builds it and writes its LaunchAgent; start it once and it runs at login after that:
 
   ```sh
   launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/local.mpd-now-playing.plist

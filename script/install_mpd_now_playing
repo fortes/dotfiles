@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build src/mpd-now-playing, which lets media keys and Now Playing control
-# MPD, and write its LaunchAgent. Restarts it when it's running; the first
-# start is `launchctl bootstrap`, as the README says.
+# MPD and shows an album picker when opened, and write its LaunchAgent.
+# Restarts it when it's running; the first start is `launchctl bootstrap`, as
+# the README says.
 #
 # Usage: install_mpd_now_playing
 
@@ -13,7 +14,9 @@ set -euo pipefail
 install_mpd_now_playing() {
   local -r label="local.mpd-now-playing"
   local -r src="${dotfiles_script_dir}/../src/mpd-now-playing"
-  local -r app="$HOME/Applications/MPDNowPlaying.app"
+  # Named for what opening it from Spotlight or Raycast does; Now Playing shows
+  # CFBundleName (MPD) instead
+  local -r app="$HOME/Applications/Play Albums.app"
   local -r plist="$HOME/Library/LaunchAgents/${label}.plist"
 
   # An app bundle, since Now Playing shows the publishing app's name. swiftc
@@ -21,7 +24,7 @@ install_mpd_now_playing() {
   mkdir -p "${app}/Contents/MacOS" "${app}/Contents/Resources"
   cp "${src}/Info.plist" "${app}/Contents/"
   cp "${src}/AppIcon.icns" "${app}/Contents/Resources/"
-  swiftc -O -o "${app}/Contents/MacOS/mpd-now-playing" "${src}/main.swift"
+  swiftc -O -o "${app}/Contents/MacOS/mpd-now-playing" "${src}/main.swift" "${src}/albums.swift"
   # Seals Info.plist and the icon to the app. Santa kills codesign when an AI
   # agent runs it, but not from a terminal
   codesign --force --sign - "${app}"

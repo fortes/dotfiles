@@ -1,7 +1,8 @@
 // Shows what MPD is playing in macOS's Now Playing (Control Center, the lock
-// screen, headphones) and sends media keys back to it. script/install_mpd_now_playing
-// builds it into an app bundle, since Now Playing names the app that publishes,
-// and runs it as a LaunchAgent.
+// screen, headphones) and sends media keys back to it; opening it shows the
+// album picker in albums.swift. script/install_mpd_now_playing builds it into
+// an app bundle, since Now Playing names the app that publishes, and runs it
+// as a LaunchAgent.
 //
 // One connection waits in MPD's `idle` on a background thread; each remote
 // command opens its own short connection. Remote commands only arrive through
@@ -100,8 +101,8 @@ final class MPD {
 
   // The file's embedded picture, else the cover file in its directory.
   // Either comes in chunks, asked for by offset
-  func artwork(_ file: String) throws -> Data? {
-    for name in ["readpicture", "albumart"] {
+  func artwork(_ file: String, from commands: [String] = ["readpicture", "albumart"]) throws -> Data? {
+    for name in commands {
       var data = Data()
       do {
         while true {
@@ -270,4 +271,8 @@ remote.changePlaybackPositionCommand.addTarget { event in
 MPNowPlayingInfoCenter.default().playbackState = .playing
 
 Thread.detachNewThread(watch)
-NSApplication.shared.run()
+let app = NSApplication.shared
+// NSApplication only holds it weakly
+let delegate = AppDelegate()
+app.delegate = delegate
+app.run()
