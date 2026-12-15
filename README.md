@@ -346,7 +346,7 @@ brew install container
 container system start   # the first run downloads a Linux kernel
 ```
 
-It stays off until you want it: the service doesn't come back after a reboot or a Homebrew upgrade, and `dev` doesn't start it, only says it's down. Run `container system start` when you want containers again. `container` runs each container in its own lightweight VM. Files containers write to mounts belong to your Mac user. It has no Docker-compatible API, so devcontainer tooling (VS Code, the `devcontainer` CLI) needs Docker or podman, which setup no longer installs on the Mac.
+It stays off until you want it: the service doesn't come back after a reboot or a Homebrew upgrade, and `dev` doesn't start it, only says it's down. Run `container system start` when you want containers again. If it hangs, the service is broken and launchd keeps restarting it: press Ctrl-C, then run `launchctl remove com.apple.container.apiserver` (or reboot). `container` runs each container in its own lightweight VM. Files containers write to mounts belong to your Mac user. It has no Docker-compatible API, so devcontainer tooling (VS Code, the `devcontainer` CLI) needs Docker or podman, which setup no longer installs on the Mac.
 
 #### Linux: Podman
 
