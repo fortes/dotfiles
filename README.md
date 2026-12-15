@@ -257,18 +257,7 @@ What keeps that boundary intact:
 - **Each repo lives on one side.** Clone a container's repos into its `src` and do their git work inside it. Running host git in a checkout a container wrote can run that checkout's `.git/hooks` or `core.fsmonitor` on the host.
 - **Mount only the container's `src` and its state,** never `~` or all of `~/src`.
 - **Agents have passwordless sudo inside,** so they can install whatever a project needs. Treat everything in a container as theirs: the protections are what it's given (mounts, `env`, tokens), not restrictions inside it.
-- **Logins live in each container's own `state`,** mounted at `/state` (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GH_CONFIG_DIR`, plus links for agy), so they survive image upgrades and the projects can't see them, though anything running in the container can. `dev create --shared-state` links it to `~/containers/.state` instead, shared by every container created that way: one sign-in, but each of them can read the others' logins. Keep untrusted repos out of the shared ones. GitHub comes from a `gh auth login` there (shared the same way) or a `GH_TOKEN` in the container's `env`, which overrides it.
-
-To switch an existing container between its own logins and the shared ones (`dev recreate` keeps whichever it has):
-
-```sh
-cd ~/containers/<name>
-# To shared: optionally copy its logins in first (same-named files get overwritten)
-cp -a state/. ../.state/ && rm -rf state && ln -s ../.state state
-# Or back to its own: drops only the link, then sign in again inside
-rm state && mkdir -m 700 state
-dev recreate <name>
-```
+- **Logins live in each container's own `state`,** mounted at `/state` (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GH_CONFIG_DIR`, plus links for agy), so they survive image upgrades and the projects can't see them, though anything running in the container can. `dev recreate` keeps them; `dev rm` deletes them. GitHub comes from a `gh auth login` there or a `GH_TOKEN` in the container's `env`, which overrides it. To sign a new container in with another one's logins, copy those folders across before signing in there: `cp -a ~/containers/<other>/state/{claude,gh} ~/containers/<name>/state/`.
 
 #### Using containers
 
@@ -306,7 +295,7 @@ Hosts and containers each sign in separately; the Mac's agent logins can't be sh
 | Codex | Run `codex` | `codex login --device-auth`, or `codex login` with the callback step below |
 | agy | Install the `antigravity-cli` cask by hand, run `agy` | Run `agy` and follow its sign-in |
 | gemini-api | `gemini-api configure` with an [AI Studio key](https://aistudio.google.com/apikey) | Containers only: `GEMINI_API_KEY` in the container's `env` |
-| GitHub | `gh auth login` as yourself | Containers: `gh auth login` (saved in `/state`, shared with `--shared-state`; see below to reuse the Mac's) or a `GH_TOKEN` in `env`, yours or the bot's |
+| GitHub | `gh auth login` as yourself | Containers: `gh auth login` (saved in `/state`; see below to reuse the Mac's) or a `GH_TOKEN` in `env`, yours or the bot's |
 
 **Codex when device codes are off.** Some ChatGPT workspaces disable `--device-auth`, and plain `codex login` redirects the browser to `http://127.0.0.1:1455/auth/callback`, which on the Mac reaches the Mac, not the container (Codex only listens on the container's loopback, so publishing the port doesn't help). Hand the callback over yourself:
 
@@ -322,13 +311,13 @@ The URL only works for the `codex login` that's still running, so start over if 
 gh auth token | container exec --interactive <name> gh auth login --with-token
 ```
 
-It's saved in `/state/gh`, so every `--shared-state` container is signed in at once. It's as broad as your own login, and signing out of `gh` on the Mac cuts it off too. Or inside the container, run `gh auth login`, choose "Paste an authentication token" and paste the Mac's `gh auth token`. (`gh auth login --with-token` also works, but waits silently for the token on stdin until Ctrl-D.)
+It's saved in `/state/gh`. It's as broad as your own login, and signing out of `gh` on the Mac cuts it off too. Or inside the container, run `gh auth login`, choose "Paste an authentication token" and paste the Mac's `gh auth token`. (`gh auth login --with-token` also works, but waits silently for the token on stdin until Ctrl-D.)
 
 Claude Code and agy update themselves. On Linux, `script/update` updates Codex (always the newest release, skipping the cooldown) and the rest; containers can also move to a new image. On the Mac, `brew upgrade` covers the casks, and `script/update` covers gemini-api.
 
 #### GitHub access
 
-A container's GitHub login (`gh auth login`, shared across `--shared-state` containers, or a `GH_TOKEN` in its `env`, which wins) decides who its pushes come from. Pick per container:
+A container's GitHub login (`gh auth login`, or a `GH_TOKEN` in its `env`, which wins) decides who its pushes come from. Pick per container:
 
 - **Your own token**, for trusted work where you don't need to review what lands on `main` (your blog, small personal projects). Use a fine-grained token limited to those repos, with Contents and Pull requests read/write. You and agents push to `main` directly as you, no rulesets needed, and repos are plain `gh repo create`.
 - **The agent bot's token**, for containers where agents run unattended and you want to review everything first. Its PRs need your approval to merge, set up as below. Changes you make yourself in such a container go through a PR too.
@@ -382,7 +371,7 @@ ssh dev@localhost .local/bin/dev recreate default
 podman unshare rm -rf ~/containers         # as you, once it works; root-owned files inside need unshare
 ```
 
-Files the container's root wrote (an agent's `sudo apt install` leftovers in `src/`) come out owned by the container user after the `chown`, which is harmless. If `dev` already has containers, copy only `~/containers/<name>` (and `.state` for `--shared-state` ones, merging by hand), and `dev recreate` gives it the `dev` account's SSH keys.
+Files the container's root wrote (an agent's `sudo apt install` leftovers in `src/`) come out owned by the container user after the `chown`, which is harmless. If `dev` already has containers, copy only `~/containers/<name>`, and `dev recreate` gives it the `dev` account's SSH keys.
 
 To reach a server's containers over SSH from the Mac (for `ssh` itself, editors, and the Claude and Codex apps), chain through the `dev` login, which only needs the server's own SSH port. In the Mac's `~/.ssh/config.local`, before any matching `Host *` block (the stowed `Host dev-*` block skips names with a dot, so this one sets the user, forwarding and known-hosts file itself):
 

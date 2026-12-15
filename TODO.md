@@ -19,7 +19,7 @@ Deferred from the branch's testing, to fix forward.
   - For Claude Code, the image already installs `/etc/claude-code/managed-settings.json` (for the permission defaults, in `script/dev/setup_container`), which takes precedence over user and project settings: add shared hooks, permission rules and MCP servers there (https://code.claude.com/docs/en/devcontainer)
 
 - [ ] **Sign containers into Claude Code with `claude setup-token`** (task)
-  - A long-lived `CLAUDE_CODE_OAUTH_TOKEN` in a container's env gives it Claude access without a browser sign-in per container or `--shared-state`, and can be revoked on its own
+  - A long-lived `CLAUDE_CODE_OAUTH_TOKEN` in a container's env gives it Claude access without a browser sign-in per container, and can be revoked on its own. Remote Control doesn't work with these tokens, only with a full `claude auth login`
 
 ### Priority 2 (Medium)
 

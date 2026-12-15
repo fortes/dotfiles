@@ -3,8 +3,7 @@
 # and `dev --help`). Uses Apple's `container` where it's installed, otherwise
 # rootless podman.
 #
-# Mounts ~/containers/<name>/{src,state} at /workspaces and /state (with
-# --shared-state, state links to the shared ~/containers/.state), and reads
+# Mounts ~/containers/<name>/{src,state} at /workspaces and /state, and reads
 # ~/containers/<name>/env on every shell. --publish serves a container port on
 # the same port on every host interface, so other machines on the LAN can
 # reach dev servers that bind to 0.0.0.0.
@@ -23,32 +22,27 @@ help() {
   case "${1:-}" in
     create)
       cat <<'EOF'
-Usage: dev create [--shared-state] [--publish <port>]... <name> [image]
+Usage: dev create [--publish <port>]... <name> [image]
 
 Make ~/containers/<name> and start its container. The image defaults to
 ghcr.io/fortes/dotfiles:latest; pass `dotfiles` for a local build, or a
 project's own image built FROM it.
 
 Options:
-  --shared-state     Share logins (Claude Code, Codex, agy, and gh's) with
-                     every other container made with this flag, through
-                     ~/containers/.state: sign in once, but each one can read
-                     the others' logins. Without it, logins are this
-                     container's own. A GH_TOKEN in env overrides gh's login
-                     for one container.
   --publish <port>   Also serve this exact port (every container already gets
                      a random one as $PORT), on every host interface, for dev
                      servers bound to 0.0.0.0 that need a fixed number.
                      Repeat for more ports. To change them later, edit
                      ~/containers/<name>/ports, then dev recreate <name>.
 
-Afterwards, sign in to GitHub inside (`gh auth login`, saved in /state), or
-put a GH_TOKEN and any API keys in ~/containers/<name>/env; the next
-`dev <name>` shell reads it.
+Afterwards, sign in inside (logins are saved in its own /state), or put a
+GH_TOKEN and any API keys in ~/containers/<name>/env; the next `dev <name>`
+shell reads it. To reuse another container's logins, copy folders from its
+state/ before signing in, e.g.
+`cp -a ~/containers/<other>/state/{claude,gh} ~/containers/<name>/state/`.
 
 Examples:
-  dev create blog                      Its own logins, the default image
-  dev create --shared-state work       Logins shared with other shared ones
+  dev create blog                      The default image
   dev create --publish 1313 site       Serve port 1313 to the LAN
   dev create app my-app-image          From a project's own image
 EOF
@@ -72,8 +66,7 @@ EOF
 Usage: dev rm <name>    (or: dev remove <name>)
 
 Delete the container and ~/containers/<name>: its files in src/ (anything not
-pushed is lost), its own logins and its env. Asks you to type the name first.
-A --shared-state container's shared logins stay.
+pushed is lost), its logins and its env. Asks you to type the name first.
 
 To drop only the container and keep its files, run
 `container rm --force <name>` (`podman rm --force <name>` on Linux); the next
@@ -126,8 +119,7 @@ runtime, not the network, so no port is open, with a key of its own
 (~/containers/.ssh/client_ed25519, no passphrase) so nothing prompts.
 
 Examples:
-  dev create blog                      Its own logins, the default image
-  dev create --shared-state work       Logins shared with other shared ones
+  dev create blog                      The default image
   dev create --publish 1313 site       Serve port 1313 to the LAN
   dev blog                             Shell in it
   dev recreate blog                    Pick up a new image
@@ -212,7 +204,7 @@ run_container() {
   "${runtime}" run --detach --init --name "${name}" --memory 8G \
     --env "PORT=${own}" --env "DEV_URL=http://$(lan_host):${own}" \
     ${run_args[@]+"${run_args[@]}"} ${hostname[@]+"${hostname[@]}"} ${publish[@]+"${publish[@]}"} \
-    --volume "${dir}/src:/workspaces" --volume "$(cd "${dir}/state" && pwd -P):/state" \
+    --volume "${dir}/src:/workspaces" --volume "${dir}/state:/state" \
     --mount "type=bind,source=${dir}/ssh,target=/etc/dev/ssh,readonly" \
     "${image}" sleep infinity >/dev/null
 }
@@ -246,20 +238,16 @@ setup_ssh() {
   } | grep -E '^(ssh-|ecdsa-|sk-)' | sort -u >"${dir}/authorized_keys"
 }
 
-# The folders /state needs, in container $1's own state or the shared one it
-# links to, so Codex (which needs CODEX_HOME) and agy's links find them. Also
-# for a state someone switched by hand, which recreate then fills in
+# The folders container $1's /state needs, so Codex (which needs CODEX_HOME)
+# and agy's links find them. Private, since they hold agent logins
 make_state() {
-  local state="${root}/$1/state"
-  [[ -L "${state}" ]] && state="${root}/.state"
-  (umask 077 && mkdir -p "${state}"/{claude,codex,antigravity,gemini,gh})
+  (umask 077 && mkdir -p "${root}/$1/state"/{claude,codex,antigravity,gemini,gh})
 }
 
 create() {
-  local shared='' ports=() port
+  local ports=() port
   while [[ "${1:-}" == --* ]]; do
     case "$1" in
-      --shared-state) shared=1 ;;
       --publish)
         [[ "${2:-}" =~ ^[0-9]+$ ]] || {
           echo "--publish needs a port number" >&2
@@ -299,27 +287,15 @@ create() {
   fi
 
   mkdir -p "${dir}/src"
-  # A failed earlier try may have made the other kind of state; nothing signed
-  # in there, since its container never ran
-  if [[ -n "${shared}" && -d "${dir}/state" && ! -L "${dir}/state" ]] \
-    || [[ -z "${shared}" && -L "${dir}/state" ]]; then
-    rm -rf "${dir}/state"
-  fi
-  # Private, since it holds agent logins. A link for shared state, so recreating
-  # the container keeps sharing
-  if [[ -n "${shared}" ]]; then
-    ln -sfn ../.state "${dir}/state"
-  fi
   make_state "${name}"
   if [[ ! -e "${dir}/env" ]]; then
     (
       umask 077
       cat >"${dir}/env" <<'EOF'
 # Read by `dev` each time it opens a shell: KEY=value lines, without `export`
-# or quotes. A GH_TOKEN here overrides a `gh auth login` saved in /state (and
-# shared with --shared-state); leave both out for a container without GitHub
-# access. Commits use your identity from ~/.gitconfig.local unless the GIT_*
-# lines set the bot's.
+# or quotes. A GH_TOKEN here overrides a `gh auth login` saved in /state; leave
+# both out for a container without GitHub access. Commits use your identity
+# from ~/.gitconfig.local unless the GIT_* lines set the bot's.
 # GH_TOKEN=
 # GIT_AUTHOR_NAME=
 # GIT_AUTHOR_EMAIL=
@@ -429,11 +405,7 @@ remove() {
   require_container "${name}"
   echo "This deletes the ${name} container and ${dir}:"
   echo "  src/ ($(find "${dir}/src" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ') items, anything not pushed is lost)"
-  if [[ -L "${dir}/state" ]]; then
-    echo "  state/ is the shared logins in ${root}/.state, which stay; its env (its tokens) goes"
-  else
-    echo "  state/ (its agent logins) and env (its tokens)"
-  fi
+  echo "  state/ (its agent logins) and env (its tokens)"
   local answer
   read -r -p "Type ${name} to delete it: " answer
   if [[ "${answer}" != "${name}" ]]; then
@@ -442,9 +414,8 @@ remove() {
   fi
   # It may already be gone
   "${runtime}" rm --force "${name}" >/dev/null 2>&1 || true
-  # Removes the shared state's link, not what it points to. On podman, files
-  # root wrote inside (an agent's sudo) belong to another of your user IDs, so
-  # delete from inside the container's user namespace
+  # On podman, files root wrote inside (an agent's sudo) belong to another of
+  # your user IDs, so delete from inside the container's user namespace
   if [[ "${runtime}" == podman ]]; then
     podman unshare rm -rf "${dir}"
   else
