@@ -6,13 +6,6 @@
 
 Deferred from the branch's testing, to fix forward.
 
-- [ ] **Check the image workflow on `main`** (task)
-  - It's triggered by `workflow_run`, which always runs the default branch's copy, so the branch's version couldn't run before the merge. The first run after it should have two jobs, `build (host)` and `build (dev)`, both green, with no registry login: `gh run list --workflow dockerimage.yml --limit 1`, then `gh run view <id>`
-
-- [ ] **Delete the published image** (task)
-  - Once that run passed, so `main`'s old workflow can't publish it again, and only while `cat ~/containers/*/image` on every machine with containers (all accounts) shows no `ghcr.io/fortes/dotfiles` (recreating those would fail): `gh auth refresh --scopes delete:packages`, `gh api --method DELETE /user/packages/container/dotfiles`, check with `gh api '/user/packages?package_type=container' --jq '.[].name'`, then `gh auth refresh --remove-scopes delete:packages`. Or on GitHub: Your profile, Packages, dotfiles, Package settings, Delete this package
-  - Project Dockerfiles that still say `FROM ghcr.io/fortes/dotfiles` need `FROM dotfiles` and a rebuild
-
 - [ ] **Keep logins made through the Claude app in `/state`** (task)
   - A homelab container had Claude Code's and gh's logins in `~/.claude`, `~/.claude.json` and `~/.config/gh` as well as `/state`, all written after a recreate and lost on the next one. Its SSH sessions and the Claude app's remote server all had `CLAUDE_CONFIG_DIR` and `GH_CONFIG_DIR` set, and the server itself installs into `~/.claude/remote` regardless. Sign in through the app, see where the login lands, and if it's `~/.claude`, have the image link `~/.claude` and `~/.claude.json` into `/state/claude`
 

@@ -33,6 +33,9 @@ jobs:
 
       - name: Build ${{ matrix.target }} target
         uses: docker/build-push-action@v7
+        env:
+          # Otherwise every run uploads a build record as an artifact
+          DOCKER_BUILD_RECORD_UPLOAD: false
         with:
           context: .
           target: ${{ matrix.target }}
