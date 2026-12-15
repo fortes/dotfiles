@@ -378,7 +378,7 @@ podman build --tag dotfiles .                         # as you, in ~/dotfiles
 podman save dotfiles | ssh dev@localhost podman load
 ```
 
-Do the same to update it (after a `git pull`, or with `--no-cache` for newer tools), then move each container onto it: `ssh dev@localhost .local/bin/dev recreate <name>`, which keeps its `src`, logins and port. A project's image `FROM dotfiles` gets built as you after that and copied the same way, under its own tag. Your account's copy of the image can stay; containers only ever run as `dev`.
+Do the same to update it (after a `git pull`, or with `--no-cache` for newer tools), then move each container onto it: `ssh dev@localhost .local/bin/dev recreate <name>`, which keeps its `src`, logins and port. The old image stays in `dev`'s storage, untagged, until `script/cleanup_disk` (run as you) prunes it. A project's image `FROM dotfiles` gets built as you after that and copied the same way, under its own tag. Your account's copy of the image can stay; containers only ever run as `dev`.
 
 ##### Moving containers to dev
 

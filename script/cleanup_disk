@@ -57,6 +57,13 @@ cleanup_podman() {
       echo "Pruning Podman volumes..."
       podman volume prune -af
     fi
+    # A server's dev user has its own images, and each update copied in leaves
+    # the old one behind, untagged (README, The image). Only those, so dotfiles
+    # stays even while no container uses it
+    if [[ "$(id -un)" != dev ]] && id dev >/dev/null 2>&1; then
+      echo "Cleaning up the dev user's Podman images..."
+      ssh dev@localhost podman image prune --force
+    fi
   fi
 }
 
