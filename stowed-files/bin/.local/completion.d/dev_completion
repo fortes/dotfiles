@@ -20,7 +20,7 @@ _dev() {
   elif [[ "${COMP_WORDS[1]}" == create ]]; then
     # A port or a new name comes next, so only offer the flags
     [[ "${prev}" == --publish ]] && return
-    words="--shared-state --publish --help"
+    words="--publish --help"
   elif [[ "${COMP_WORDS[1]}" =~ ^(recreate|rm|remove)$ && ${COMP_CWORD} -eq 2 ]]; then
     words="$(_dev_containers)"
   elif [[ "${COMP_WORDS[1]}" == stop ]]; then

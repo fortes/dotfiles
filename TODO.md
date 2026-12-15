@@ -6,6 +6,9 @@
 
 Deferred from the branch's testing, to fix forward.
 
+- [ ] **Keep logins made through the Claude app in `/state`** (task)
+  - A homelab container had Claude Code's and gh's logins in `~/.claude`, `~/.claude.json` and `~/.config/gh` as well as `/state`, all written after a recreate and lost on the next one. Its SSH sessions and the Claude app's remote server all had `CLAUDE_CONFIG_DIR` and `GH_CONFIG_DIR` set, and the server itself installs into `~/.claude/remote` regardless. Sign in through the app, see where the login lands, and if it's `~/.claude`, have the image link `~/.claude` and `~/.claude.json` into `/state/claude`
+
 - [ ] **Reboot the homelab automatically for kernel updates** (task)
   - Rootless containers lean on unprivileged user namespaces, so run patched kernels: `unattended-upgrades` installs security updates but never reboots. Once its services come back on their own after a reboot, set `Unattended-Upgrade::Automatic-Reboot "true";` and `Unattended-Upgrade::Automatic-Reboot-Time "04:00";` in `/etc/apt/apt.conf.d/52unattended-upgrades-local`. `script/doctor` warns while a reboot is pending
 
@@ -19,15 +22,12 @@ Deferred from the branch's testing, to fix forward.
   - For Claude Code, the image already installs `/etc/claude-code/managed-settings.json` (for the permission defaults, in `script/dev/setup_container`), which takes precedence over user and project settings: add shared hooks, permission rules and MCP servers there (https://code.claude.com/docs/en/devcontainer)
 
 - [ ] **Sign containers into Claude Code with `claude setup-token`** (task)
-  - A long-lived `CLAUDE_CODE_OAUTH_TOKEN` in a container's env gives it Claude access without a browser sign-in per container or `--shared-state`, and can be revoked on its own
+  - A long-lived `CLAUDE_CODE_OAUTH_TOKEN` in a container's env gives it Claude access without a browser sign-in per container, and can be revoked on its own. Remote Control doesn't work with these tokens, only with a full `claude auth login`
 
 ### Priority 2 (Medium)
 
 - [ ] **Block LAN access from containers** (task)
   - A container can reach every device on the LAN (tested: the router's admin page, and Mac services listening on all interfaces), though not the Mac's localhost-only services. Block private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) for container traffic on the host, where sudo inside can't undo it: `pf` on the Mac for Apple's container subnet, nftables on the homelab. Published ports keep working, since that traffic is inbound
-
-- [ ] **Sign or pin the dev image** (task)
-  - Every container runs `ghcr.io/fortes/dotfiles:latest`, so whoever can push to the GitHub account can change what agents run. Sign it in CI (cosign, attestations) and verify on pull, or have `dev create` use a pinned digest
 
 - [ ] **Add a release cooldown to GitHub release installs** (task)
   - npm, bun and uv skip releases newer than 3 days; `install_github_packages` always takes the latest, for Codex, neovim, fzf, uv and the rest. It already reads the release from GitHub's API, so it could skip releases younger than 3 days
@@ -57,7 +57,7 @@ Deferred from the branch's testing, to fix forward.
 
 - [ ] **Investigate Apple's sandboxy for agent containers** (task)
   - Apple's example runs coding agents in micro VMs whose only way out is a host proxy with a per-hostname allowlist (e.g. `*.anthropic.com`), which would add full egress filtering on top of blocking the LAN: https://github.com/apple/container-examples/tree/main/containerization-sandboxy
-  - Experimental, and relies on tools honoring `HTTP_PROXY`. Check whether its `baseImage` can be `ghcr.io/fortes/dotfiles`, or whether to borrow the proxy pattern for `container run` instead
+  - Experimental, and relies on tools honoring `HTTP_PROXY`. Check whether its `baseImage` can be the local `dotfiles` image, or whether to borrow the proxy pattern for `container run` instead
   - Filtering has to be enforced outside the container (host proxy, host network rules): agents have passwordless sudo inside it by design, so an in-container firewall like Anthropic's reference `init-firewall.sh` (iptables with `NET_ADMIN`) could just be turned off
 
 - [ ] **Manage homelab services as Quadlet files in the dotfiles** (feature)
@@ -67,7 +67,7 @@ Deferred from the branch's testing, to fix forward.
   - Cached install layers mean a new image doesn't always have newer tools. Either a monthly no-cache build in CI (a new trigger, against the narrow-triggers rule) or a manual `--no-cache` build
 
 - [ ] **Try Incus VMs for agent containers on the homelab** (task)
-  - Rootless podman shares the NUC's kernel, unlike Apple's VM per container on the Mac. Incus (trixie has 6.0.4, trixie-backports 7.0.2) can run real KVM VMs, and 6.3+ can run OCI images, so it may run `ghcr.io/fortes/dotfiles` as a VM directly
+  - Rootless podman shares the NUC's kernel, unlike Apple's VM per container on the Mac. Incus (trixie has 6.0.4, trixie-backports 7.0.2) can run real KVM VMs, and 6.3+ can run OCI images, so it may run the `dotfiles` image as a VM directly
   - Only after the podman path (separate `dev` user) has been tested on the NUC; it would mean a third `dev` backend. Keep podman and Quadlet for services; plain LXC containers share the kernel too, and Proxmox would replace the Debian host setup
 
 - [ ] **Have editor servers pick up `env` edits** (task)
@@ -76,8 +76,6 @@ Deferred from the branch's testing, to fix forward.
 - [ ] **Stop the agent bot from pushing workflow changes** (task)
   - `new-github-repo` only warns that the bot's pushes run `.github/workflows/` changes before review. A push ruleset restricting that path (admin bypass) and read-only default workflow permissions could block it, if the plan allows it. While there, print the invite's ID-based accept command instead of the lookup pipeline
 
-- [ ] **Let a machine pick `dev create`'s default image** (feature)
-  - A `DEV_IMAGE` in `~/.profile.local` (say `dotfiles`, a local build) instead of `ghcr.io/fortes/dotfiles:latest`, for working on the dotfiles themselves. An image named on the command line still wins
 
 - [ ] **Keep pnpm in the image** (task)
   - Each new container downloads pnpm on first use, since the image build clears Corepack's cache with `~/.cache`. Keep that cache, or `corepack prepare` into a folder the cleanup skips

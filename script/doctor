@@ -170,11 +170,6 @@ check_mac() {
   else
     fail "~/.local/bin has old copies of ${shadowed[*]}, which shadow Homebrew's; remove them"
   fi
-  if container system status >/dev/null 2>&1; then
-    ok "Apple's container service is running"
-  else
-    warn "Apple's container service isn't running; dev starts it, or: container system start"
-  fi
   if launchctl print "gui/$(id -u)/local.mpd-now-playing" >/dev/null 2>&1; then
     ok "mpd-now-playing is loaded"
   else
@@ -232,34 +227,17 @@ check_debian() {
   else
     warn "the dev user's containers stop when it logs out: sudo loginctl enable-linger dev"
   fi
+  # BatchMode never prompts, and doesn't record a host key it hasn't seen
+  if ssh -o BatchMode=yes -o ConnectTimeout=5 dev@localhost true 2>/dev/null; then
+    ok "you can SSH in as dev"
+  else
+    warn "can't SSH in as dev (README, Setting up the dev user)"
+  fi
   # Containers belong to whoever started them, and `dev` doesn't switch
   # accounts, so having the dev user doesn't mean it's used
   local name
   for name in $(podman ps --all --format '{{.Names}}' 2>/dev/null); do
     warn "container ${name} belongs to $(id -un), not dev, so an escape lands here (README, Moving containers to dev)"
-  done
-}
-
-# This account's dev containers that predate something `dev recreate` adds:
-# their own port, the machine's shared host key, or trusting its client key
-check_containers() {
-  local dir name keys="${HOME}/containers/.ssh" current=() stale=()
-  for dir in "${HOME}"/containers/*/; do
-    [[ -e "${dir}image" ]] || continue
-    name="$(basename "${dir}")"
-    if [[ -s "${dir}port" ]] && cmp -s "${keys}/host_ed25519" "${dir}ssh/host_ed25519" \
-      && grep -qxF "$(cat "${keys}/client_ed25519.pub" 2>/dev/null)" "${dir}ssh/authorized_keys" 2>/dev/null; then
-      current+=("${name}")
-    else
-      stale+=("${name}")
-    fi
-  done
-  [[ ${#current[@]} -gt 0 || ${#stale[@]} -gt 0 ]] || return 0
-  section "Dev containers"
-  [[ ${#current[@]} -eq 0 ]] || ok "$(count ${#current[@]} container) up to date"
-  local name
-  for name in ${stale[@]+"${stale[@]}"}; do
-    warn "${name} predates this setup (port, SSH keys): dev recreate ${name}"
   done
 }
 
@@ -293,11 +271,7 @@ check_dev_container() {
   else
     warn "gh isn't signed in (README, Signing in agents)"
   fi
-  if [[ -n "${PORT:-}" ]]; then
-    ok "PORT is ${PORT} (${DEV_URL:-no DEV_URL})"
-  else
-    warn "no PORT; dev recreate gives the container one"
-  fi
+  [[ -z "${PORT:-}" ]] || ok "PORT is ${PORT} (${DEV_URL:-no DEV_URL})"
 }
 
 main() {
@@ -319,7 +293,6 @@ main() {
       check_stale_links
       check_tools brew nvim tmux fzf fd bat rg delta git stow
       check_mac
-      check_containers
     elif [[ -r /etc/debian_version ]]; then
       check_private_files bash:.profile.local git:.gitconfig.local
       check_ssh_config
@@ -334,7 +307,6 @@ main() {
           check_debian
         fi
       fi
-      check_containers
     fi
   fi
 

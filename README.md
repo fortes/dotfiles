@@ -162,7 +162,7 @@ clean those up:
 - `terminal.app` sucks with colors, switch to Ghostty and pin it in the dock
 - In Raycast's Window Management settings, switch to the Rectangle-style hotkeys and turn on cycling through displays
 - Install the 1Password extension in Safari (others should sync automatically)
-- Start Apple's container service with `container system start`; the first run downloads a Linux kernel (see [Containers](#containers)).
+- For dev containers on the Mac, set up Apple's container when you want it (see [macOS: Apple container](#macos-apple-container)).
 
 - If gaming, install battle.net/Steam via brew:
 
@@ -257,22 +257,11 @@ What keeps that boundary intact:
 - **Each repo lives on one side.** Clone a container's repos into its `src` and do their git work inside it. Running host git in a checkout a container wrote can run that checkout's `.git/hooks` or `core.fsmonitor` on the host.
 - **Mount only the container's `src` and its state,** never `~` or all of `~/src`.
 - **Agents have passwordless sudo inside,** so they can install whatever a project needs. Treat everything in a container as theirs: the protections are what it's given (mounts, `env`, tokens), not restrictions inside it.
-- **Logins live in each container's own `state`,** mounted at `/state` (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GH_CONFIG_DIR`, plus links for agy), so they survive image upgrades and the projects can't see them, though anything running in the container can. `dev create --shared-state` links it to `~/containers/.state` instead, shared by every container created that way: one sign-in, but each of them can read the others' logins. Keep untrusted repos out of the shared ones. GitHub comes from a `gh auth login` there (shared the same way) or a `GH_TOKEN` in the container's `env`, which overrides it.
-
-To switch an existing container between its own logins and the shared ones (`dev recreate` keeps whichever it has):
-
-```sh
-cd ~/containers/<name>
-# To shared: optionally copy its logins in first (same-named files get overwritten)
-cp -a state/. ../.state/ && rm -rf state && ln -s ../.state state
-# Or back to its own: drops only the link, then sign in again inside
-rm state && mkdir -m 700 state
-dev recreate <name>
-```
+- **Logins live in each container's own `state`,** mounted at `/state` (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GH_CONFIG_DIR`, plus links for agy), so they survive image upgrades and the projects can't see them, though anything running in the container can. `dev recreate` keeps them; `dev rm` deletes them. GitHub comes from a `gh auth login` there or a `GH_TOKEN` in the container's `env`, which overrides it. To reuse another container's gh login, copy its folder across: `cp -a ~/containers/<other>/state/gh ~/containers/<name>/state/`. Sign Claude Code and Codex in per container instead: copies of their logins may sign each other out, and their folders also hold that container's history.
 
 #### Using containers
 
-`dev` (in `~/.local/bin`) wraps Apple's `container` on macOS and podman elsewhere:
+`dev` (in `~/.local/bin`) wraps Apple's `container` on macOS and podman elsewhere. Containers run the `dotfiles` image, which each machine builds from its clone of this repo: `container build --tag dotfiles .` (`podman build` on Linux; a server's `dev` user gets a copy, see [The image](#the-image)). Then:
 
 ```sh
 dev create personal   # ~/containers/personal/{src,state,env} and the container
@@ -284,7 +273,7 @@ dev rm personal       # Delete it and ~/containers/personal, after you type its 
 
 Run `dev` from a host tmux window rather than nesting tmux. Pass an image as the last argument to use a project's own, e.g. `dev create new-project new-project`.
 
-`ssh dev-<name>` opens a shell in the container over SSH, starting in your home folder there, for editors and apps that work on remote machines (VS Code or Cursor Remote-SSH, Zed, and any other that reads `~/.ssh/config`). The stowed SSH config sends it through `dev proxy`, which runs the container's `sshd` over the runtime's exec instead of the network, so no port is open. Connections use a key of their own, `~/containers/.ssh/client_ed25519`, which `dev` makes once without a passphrase: it only opens your containers, which your account can enter with `dev` anyway, so editors and apps connect without your agent, 1Password, Keychain or askpass. The same folder has the one host key all of this machine's containers use. Your agent is never forwarded. SSH sessions get the container's environment and `env` file like `dev <name>` does. Containers made before SSH access need one `dev recreate <name>`.
+`ssh dev-<name>` opens a shell in the container over SSH, starting in your home folder there, for editors and apps that work on remote machines (VS Code or Cursor Remote-SSH, Zed, and any other that reads `~/.ssh/config`). The stowed SSH config sends it through `dev proxy`, which runs the container's `sshd` over the runtime's exec instead of the network, so no port is open. Connections use a key of their own, `~/containers/.ssh/client_ed25519`, which `dev` makes once without a passphrase: it only opens your containers, which your account can enter with `dev` anyway, so editors and apps connect without your agent, 1Password, Keychain or askpass. The same folder has the one host key all of this machine's containers use. Your agent is never forwarded. SSH sessions get the container's environment and `env` file like `dev <name>` does.
 
 Each container gets a random port of its own (20000–29999), served on the same number on every interface of the host and kept across recreates, so a dev server is reachable from the Mac and other machines on the LAN (a phone, another laptop) with no setup: inside, `PORT` holds it and `DEV_URL` the address to open (`http://<host>.local:<port>`). Many servers read `PORT` themselves; others take it as a flag (`hugo server --bind 0.0.0.0 --port $PORT --baseURL $DEV_URL/`). They must bind to `0.0.0.0`, not `127.0.0.1`. `dev list` shows each container's port. That includes public Wi-Fi, where others on the network can reach whatever an agent serves on it. For a fixed number on top, publish it when creating the container: `dev create --publish 1313 site`. To change them later, edit `~/containers/<name>/ports` (one per line) and run `dev recreate <name>`. On the Mac, the firewall may ask once whether to let `container` accept incoming connections.
 
@@ -292,9 +281,9 @@ Each container gets a random port of its own (20000–29999), served on the same
 
 Inside, `claude`, `codex` and `agy` run without permission prompts by default, since the container is the sandbox: the image ships Claude Code's managed settings and Codex's system config in `/etc`, and an alias adds agy's flag. For one session with prompts, run `claude --permission-mode default`, `codex --ask-for-approval on-request --sandbox workspace-write` or `command agy`. On hosts, keep their prompts, or for a quick question start them read-only: `claude --permission-mode plan`, `codex --sandbox read-only`, `agy --mode plan`.
 
-Images are built with some frequency, via CI, for amd64 and arm64. Builds reuse cached install layers until the scripts or package lists change, so a new image doesn't always mean newer tools; `container build --no-cache` (or `podman build --no-cache`) refreshes everything. To move a container to a new image, keeping its `src`, `env`, logins and ports, `dev recreate personal` pulls the image and replaces the container.
+Builds reuse cached install layers until the scripts or package lists change, so a rebuild doesn't always mean newer tools; `container build --no-cache --tag dotfiles .` (or `podman build`) refreshes everything. To move a container to a new build, keeping its `src`, `env`, logins and ports, rebuild, then `dev recreate personal`.
 
-Anything installed in a container outside `/workspaces` and `/state` is lost when it's recreated. Containers keep running until you stop them or the Mac restarts. An idle one uses almost no memory, but what's still running inside does (agents, dev servers, an app's SSH server), so `dev stop` the ones you're done with for a while.
+Anything installed in a container outside `/workspaces` and `/state` is lost when it's recreated, including the servers apps install in your home folder there when they connect over SSH (the Claude app's goes in `~/.claude/remote`); they reinstall on the next connection. So are logins saved outside `/state`: sign agents in from a shell in the container (`claude auth login`, `gh auth login`), where they land in `/state`. Containers keep running until you stop them or the Mac restarts. An idle one uses almost no memory, but what's still running inside does (agents, dev servers, an app's SSH server), so `dev stop` the ones you're done with for a while. Disconnect apps first: one still connected over SSH starts the container again through `dev proxy`.
 
 #### Signing in agents
 
@@ -306,7 +295,7 @@ Hosts and containers each sign in separately; the Mac's agent logins can't be sh
 | Codex | Run `codex` | `codex login --device-auth`, or `codex login` with the callback step below |
 | agy | Install the `antigravity-cli` cask by hand, run `agy` | Run `agy` and follow its sign-in |
 | gemini-api | `gemini-api configure` with an [AI Studio key](https://aistudio.google.com/apikey) | Containers only: `GEMINI_API_KEY` in the container's `env` |
-| GitHub | `gh auth login` as yourself | Containers: `gh auth login` (saved in `/state`, shared with `--shared-state`; see below to reuse the Mac's) or a `GH_TOKEN` in `env`, yours or the bot's |
+| GitHub | `gh auth login` as yourself | Containers: `gh auth login` (saved in `/state`; see below to reuse the Mac's) or a `GH_TOKEN` in `env`, yours or the bot's |
 
 **Codex when device codes are off.** Some ChatGPT workspaces disable `--device-auth`, and plain `codex login` redirects the browser to `http://127.0.0.1:1455/auth/callback`, which on the Mac reaches the Mac, not the container (Codex only listens on the container's loopback, so publishing the port doesn't help). Hand the callback over yourself:
 
@@ -322,13 +311,13 @@ The URL only works for the `codex login` that's still running, so start over if 
 gh auth token | container exec --interactive <name> gh auth login --with-token
 ```
 
-It's saved in `/state/gh`, so every `--shared-state` container is signed in at once. It's as broad as your own login, and signing out of `gh` on the Mac cuts it off too. Or inside the container, run `gh auth login`, choose "Paste an authentication token" and paste the Mac's `gh auth token`. (`gh auth login --with-token` also works, but waits silently for the token on stdin until Ctrl-D.)
+It's saved in `/state/gh`. It's as broad as your own login, and signing out of `gh` on the Mac cuts it off too. Or inside the container, run `gh auth login`, choose "Paste an authentication token" and paste the Mac's `gh auth token`. (`gh auth login --with-token` also works, but waits silently for the token on stdin until Ctrl-D.)
 
 Claude Code and agy update themselves. On Linux, `script/update` updates Codex (always the newest release, skipping the cooldown) and the rest; containers can also move to a new image. On the Mac, `brew upgrade` covers the casks, and `script/update` covers gemini-api.
 
 #### GitHub access
 
-A container's GitHub login (`gh auth login`, shared across `--shared-state` containers, or a `GH_TOKEN` in its `env`, which wins) decides who its pushes come from. Pick per container:
+A container's GitHub login (`gh auth login`, or a `GH_TOKEN` in its `env`, which wins) decides who its pushes come from. Pick per container:
 
 - **Your own token**, for trusted work where you don't need to review what lands on `main` (your blog, small personal projects). Use a fine-grained token limited to those repos, with Contents and Pull requests read/write. You and agents push to `main` directly as you, no rulesets needed, and repos are plain `gh repo create`.
 - **The agent bot's token**, for containers where agents run unattended and you want to review everything first. Its PRs need your approval to merge, set up as below. Changes you make yourself in such a container go through a PR too.
@@ -346,33 +335,54 @@ To set up the bot:
 2. In a container whose `env` has the bot's token, run the two commands it prints: accept the invite, and clone. (For a repo you'll only work on with your own token, `gh repo create` and `git clone` are enough.)
 3. Start from the template: `cp -R ~/dotfiles/script/dev/project-template/. .` It has an `AGENTS.md` and a `Makefile` with `setup`, `doctor` and `check`, backed by `script/setup` and `script/doctor`. Pin tool versions and lock dependencies there, so every environment runs the same `make setup`: dev containers, CI, Claude's and Codex's cloud setup scripts, and a devcontainer's `postCreateCommand` if the project ever wants one.
 4. Agents work on branches, push as the bot and open PRs; you review and merge on GitHub.
-5. When the project needs more than the image has (a browser, a database, its own secrets), give it a Dockerfile `FROM ghcr.io/fortes/dotfiles` and its own container: `container build --tag new-project .`, then `dev create new-project new-project` and clone it there.
+5. When the project needs more than the image has (a browser, a database, its own secrets), give it a Dockerfile `FROM dotfiles` (this machine's build) and its own container: `container build --tag new-project .`, then `dev create new-project new-project` and clone it there.
 
 #### macOS: Apple container
 
-Homebrew installs [`container`](https://github.com/apple/container), which runs each container in its own lightweight VM. Files containers write to mounts belong to your Mac user. It has no Docker-compatible API, so devcontainer tooling (VS Code, the `devcontainer` CLI) needs Docker or podman, which setup no longer installs on the Mac.
+Containers on the Mac are optional, so setup doesn't install [`container`](https://github.com/apple/container). When you want them:
+
+```sh
+brew install container
+container system start   # the first run downloads a Linux kernel
+```
+
+It stays off until you want it: the service doesn't come back after a reboot or a Homebrew upgrade, and `dev` doesn't start it, only says it's down. Run `container system start` when you want containers again. If it hangs, the service is broken and launchd keeps restarting it: press Ctrl-C, then run `launchctl remove com.apple.container.apiserver` (or reboot). `container` runs each container in its own lightweight VM. Files containers write to mounts belong to your Mac user. It has no Docker-compatible API, so devcontainer tooling (VS Code, the `devcontainer` CLI) needs Docker or podman, which setup doesn't install on the Mac.
 
 #### Linux: Podman
 
-Podman runs containers rootless and is installed by `script/setup`, and `dev` uses it when Apple's `container` isn't there. Unlike Apple's VM per container, rootless Podman shares the host kernel, so on a server run dev containers as a separate user (`sudo adduser dev`) and SSH in as them. A container escape then lands in an account without your SSH keys or 1Password.
+Podman runs containers rootless and is installed by `script/setup`, and `dev` uses it on Linux. Unlike Apple's VM per container, rootless Podman shares the host kernel, so on a server run dev containers as a separate user (`sudo adduser dev`) and SSH in as them. A container escape then lands in an account without your SSH keys or 1Password.
 
-Rootless containers stop when their user logs out. Run `sudo loginctl enable-linger dev` to keep long-running ones alive. The `dev` user has no sudo, so it only clones the repo and runs `script/stow` for the `dev` helper and shell config; the host's own setup installed podman.
+Containers belong to whichever account runs `dev`, and nothing switches accounts for you: run `dev` as your own user and the container is yours, with the escape landing next to your keys. `script/doctor` warns about any container your own account has once a `dev` user exists. To get from your account into `dev` on the server, SSH in rather than `su` or `sudo -u`, which skip the login session rootless podman needs (`XDG_RUNTIME_DIR`, the user's systemd). Becoming `dev` this way adds nothing your account couldn't already do with sudo; never set it up the other way round, or source or run anything from `dev`'s home as yourself, since containers can write there.
 
-Containers belong to whichever account runs `dev`, and nothing switches accounts for you: run `dev` as your own user and the container is yours, with the escape landing next to your keys. `script/doctor` warns about any container your own account has once a `dev` user exists. To get from your account into `dev` on the server, SSH in rather than `su` or `sudo -u`, which skip the login session rootless podman needs (`XDG_RUNTIME_DIR`, the user's systemd). Allow your server key in once:
+##### Setting up the dev user
+
+Once per server, from your own account (the host's `script/setup` already installed podman):
 
 ```sh
+sudo adduser --disabled-password dev      # also gives it a subuid range for rootless podman
+sudo loginctl enable-linger dev           # otherwise its containers stop when it logs out
 sudo install --directory --owner=dev --group=dev --mode=700 ~dev/.ssh
 sudo tee --append ~dev/.ssh/authorized_keys <~/.ssh/id_ed25519.pub >/dev/null
 sudo chown dev:dev ~dev/.ssh/authorized_keys
+ssh dev@localhost 'git clone https://github.com/fortes/dotfiles.git && dotfiles/script/stow'
 ```
 
-Then `ssh dev@localhost` (an alias in `~/.bashrc.local` saves typing). Becoming `dev` this way adds nothing your account couldn't already do with sudo; never set it up the other way round, or source or run anything from `dev`'s home as yourself, since containers can write there. That key also gets into `dev`'s containers after their next `dev recreate`, like every plain entry in its `authorized_keys`.
+The first `ssh dev@localhost` asks you to accept the host key (an alias in `~/.bashrc.local` saves typing it). `dev` has no sudo, so stowing is all it needs: the `dev` helper and shell config. Your key also gets into `dev`'s containers after their next `dev recreate`, like every plain entry in its `authorized_keys`.
 
-Images are per account too. `dev` can build without sudo (`adduser` gives it a subuid range), so either `podman build --tag dotfiles .` in its own clone, or copy yours across: `podman save dotfiles | ssh dev@localhost podman load`. `dev create` and `dev recreate` pull `ghcr.io/fortes/dotfiles:latest` themselves.
+##### The image
+
+Images are per account too, so `dev` can't see the `dotfiles` image your account built. Build it in your own clone, which containers can't write to, and copy it across:
+
+```sh
+podman build --tag dotfiles .                         # as you, in ~/dotfiles
+podman save dotfiles | ssh dev@localhost podman load
+```
+
+Do the same to update it (after a `git pull`, or with `--no-cache` for newer tools), then move each container onto it: `ssh dev@localhost .local/bin/dev recreate <name>`, which keeps its `src`, logins and port. The old image stays in `dev`'s storage, untagged, until `script/cleanup_disk` (run as you) prunes it. A project's image `FROM dotfiles` gets built as you after that and copied the same way, under its own tag. Your account's copy of the image can stay; containers only ever run as `dev`.
 
 ##### Moving containers to dev
 
-A container's files live in `~/containers/<name>` (`src/`, logins in `state/`, `env`, its port), so moving is copying that folder and recreating the container as `dev`. Make sure `dev` has the container's image first (`cat ~/containers/<name>/image`; see above for a local `dotfiles`), and that `dev`'s `~/.ssh/authorized_keys` has the keys you reach containers with, since recreate copies them in. For a `dev` with no containers yet:
+A container's files live in `~/containers/<name>` (`src/`, logins in `state/`, `env`, its port), so moving is copying that folder and recreating the container as `dev`. Set up `dev` and copy the container's image across first (`cat ~/containers/<name>/image` shows which; see above). Recreate copies `dev`'s `~/.ssh/authorized_keys` into the container, so it needs the keys you reach containers with. For a `dev` with no containers yet:
 
 ```sh
 podman rm --force default                  # as you: frees its port
@@ -382,7 +392,7 @@ ssh dev@localhost .local/bin/dev recreate default
 podman unshare rm -rf ~/containers         # as you, once it works; root-owned files inside need unshare
 ```
 
-Files the container's root wrote (an agent's `sudo apt install` leftovers in `src/`) come out owned by the container user after the `chown`, which is harmless. If `dev` already has containers, copy only `~/containers/<name>` (and `.state` for `--shared-state` ones, merging by hand), and `dev recreate` gives it the `dev` account's SSH keys.
+Files the container's root wrote (an agent's `sudo apt install` leftovers in `src/`) come out owned by the container user after the `chown`, which is harmless. If `dev` already has containers, copy only `~/containers/<name>`, and `dev recreate` gives it the `dev` account's SSH keys.
 
 To reach a server's containers over SSH from the Mac (for `ssh` itself, editors, and the Claude and Codex apps), chain through the `dev` login, which only needs the server's own SSH port. In the Mac's `~/.ssh/config.local`, before any matching `Host *` block (the stowed `Host dev-*` block skips names with a dot, so this one sets the user, forwarding and known-hosts file itself):
 
@@ -397,7 +407,7 @@ Host dev-*.homelab
 
 Both hops authenticate from the Mac using your usual keys and agent: first as `dev` on the server, then as `fortes` in the container. The container trusts plain public-key entries from the server account’s `~/.ssh/authorized_keys`; entries prefixed with options such as `restrict` or `from=` are skipped. Agent forwarding stays off on both hops. Settings under `Host homelab` apply only to the first hop; if your `IdentityFile` or `IdentityAgent` settings live there, repeat them in `Host dev-*.homelab` too. The shared config sets `IdentitiesOnly yes`, so an agent key needs a matching `IdentityFile` (a public-key file is enough when the private key lives in 1Password). Connecting may prompt your agent, unlike containers on the Mac itself.
 
-To avoid agent prompts, allow the Mac's container key into the `dev` account once (`ssh-copy-id -i ~/containers/.ssh/client_ed25519.pub dev@homelab`, after the Mac has run `dev create`) and set `IdentityFile ~/containers/.ssh/client_ed25519`, `IdentitiesOnly yes` and `IdentityAgent none` in the block, plus `-i ~/containers/.ssh/client_ed25519 -o IdentitiesOnly=yes -o IdentityAgent=none` on its inner `ssh`. That key has no passphrase, so it can then log in as `dev` there too, the account kept free of anything worth taking.
+To avoid agent prompts, allow the Mac's container key into the `dev` account once (`ssh-copy-id -i ~/containers/.ssh/client_ed25519.pub dev@homelab`; `dev create` makes the key, or on a Mac without Apple's container, `mkdir -p -m 700 ~/containers/.ssh && ssh-keygen -q -t ed25519 -N '' -f ~/containers/.ssh/client_ed25519`) and set `IdentityFile ~/containers/.ssh/client_ed25519`, `IdentitiesOnly yes` and `IdentityAgent none` in the block, plus `-i ~/containers/.ssh/client_ed25519 -o IdentitiesOnly=yes -o IdentityAgent=none` on its inner `ssh`. That key has no passphrase, so it can then log in as `dev` there too, the account kept free of anything worth taking.
 
 Then `ssh dev-blog.homelab` runs `dev proxy` there, which connects to the container `blog`. Its containers copy those plain public-key entries as of their last create or recreate, so after adding one there, `dev recreate` them. All of a machine's containers share one host key (in `~/containers/.ssh`), so reusing a name doesn't upset SSH.
 
@@ -410,7 +420,7 @@ container build --tag dotfiles .                     # dev image (podman build o
 container build --target host --tag dotfiles-host .  # fresh Debian server running script/setup, as CI does
 ```
 
-Then use `dotfiles` in place of `ghcr.io/fortes/dotfiles:latest`, or `container run --rm --interactive --tty dotfiles-host` to look around the fresh server.
+Then `container run --rm --interactive --tty dotfiles-host` to look around the fresh server.
 
 ## Other Notes
 

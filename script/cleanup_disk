@@ -49,29 +49,49 @@ cleanup_docker() {
 cleanup_podman() {
   if command -v podman >/dev/null 2>&1 && podman info >/dev/null 2>&1; then
     echo "Cleaning up Podman..."
-    # Images and build cache only: dev containers are stopped after a reboot
-    # until their next `dev` shell, and pruning them would drop them
-    podman image prune -af
+    # Untagged images and build cache only: dev containers are stopped after a
+    # reboot until their next `dev` shell, and pruning them would drop them.
+    # dotfiles is built here, not pulled, so it stays even while no container
+    # uses it (README, The image)
+    podman image prune --force
     podman builder prune -af
     if [[ "${PRUNE_VOLUMES}" -eq 1 ]]; then
       echo "Pruning Podman volumes..."
       podman volume prune -af
     fi
+    # A server's dev user has its own images, and each update copied in leaves
+    # the old one behind, untagged (README, The image). A dev user that isn't
+    # set up for SSH yet is a normal state, so skip it rather than prompt or
+    # stop the rest
+    if [[ "$(id -un)" != dev ]] && id dev >/dev/null 2>&1; then
+      echo "Cleaning up the dev user's Podman images..."
+      ssh -o BatchMode=yes -o ConnectTimeout=5 dev@localhost podman image prune --force \
+        || echo "Skipped: can't SSH in as dev (README, Setting up the dev user)"
+    fi
   fi
 }
 
 cleanup_apple_container() {
-  if command -v container >/dev/null 2>&1 && container system status >/dev/null 2>&1; then
-    echo "Cleaning up Apple's container..."
-    # Images only, as with Podman. Deleting the builder drops its build cache;
-    # the next build starts a new one
-    container image prune --all
-    container builder delete --force 2>/dev/null || true
-    if [[ "${PRUNE_VOLUMES}" -eq 1 ]]; then
-      echo "Pruning Apple's container volumes..."
-      container volume prune
-    fi
+  command -v container >/dev/null 2>&1 || return 0
+  echo "Cleaning up Apple's container..."
+  # Its images can't be pruned without the service, which is usually off, so
+  # start it for this and stop it again after. A broken service can hang the
+  # start; Ctrl-C then
+  local was_running=1
+  if ! container system status >/dev/null 2>&1; then
+    was_running=0
+    container system start --disable-kernel-install
   fi
+  # Untagged images only, as with Podman. Deleting the builder drops its build
+  # cache; the next build starts a new one
+  container image prune
+  container builder delete --force 2>/dev/null || true
+  if [[ "${PRUNE_VOLUMES}" -eq 1 ]]; then
+    echo "Pruning Apple's container volumes..."
+    container volume prune
+  fi
+  # Quiet, since it logs every service it stops; errors still show
+  [[ "${was_running}" -eq 1 ]] || container system stop >/dev/null
 }
 
 cleanup_bun() {
