@@ -61,16 +61,20 @@ cleanup_podman() {
 }
 
 cleanup_apple_container() {
-  if command -v container >/dev/null 2>&1 && container system status >/dev/null 2>&1; then
-    echo "Cleaning up Apple's container..."
-    # Images only, as with Podman. Deleting the builder drops its build cache;
-    # the next build starts a new one
-    container image prune --all
-    container builder delete --force 2>/dev/null || true
-    if [[ "${PRUNE_VOLUMES}" -eq 1 ]]; then
-      echo "Pruning Apple's container volumes..."
-      container volume prune
-    fi
+  command -v container >/dev/null 2>&1 || return 0
+  # Its images can't be pruned without it, and they grow large
+  if ! container system status >/dev/null 2>&1; then
+    echo "Skipping Apple's container: its service isn't running (container system start)"
+    return
+  fi
+  echo "Cleaning up Apple's container..."
+  # Images only, as with Podman. Deleting the builder drops its build cache;
+  # the next build starts a new one
+  container image prune --all
+  container builder delete --force 2>/dev/null || true
+  if [[ "${PRUNE_VOLUMES}" -eq 1 ]]; then
+    echo "Pruning Apple's container volumes..."
+    container volume prune
   fi
 }
 

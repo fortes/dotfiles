@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Dev containers from the dotfiles image (see the README's Containers section,
-# and `dev --help`). Uses Apple's `container` where it's installed, otherwise
-# rootless podman.
+# and `dev --help`). Uses Apple's `container` on macOS, which is opt-in (the
+# README's macOS: Apple container), and rootless podman elsewhere.
 #
 # Mounts ~/containers/<name>/{src,state} at /workspaces and /state, and reads
 # ~/containers/<name>/env on every shell. --publish serves a container port on
@@ -153,8 +153,16 @@ done
 if command -v container >/dev/null 2>&1; then
   runtime=container
   run_args=()
-  # Its service doesn't come back after a reboot or a Homebrew upgrade
-  container system status >/dev/null 2>&1 || container system start >&2
+  # Its service doesn't come back after a reboot or a Homebrew upgrade, but
+  # isn't started here: apps run `dev proxy` unattended and retry it, and when
+  # the service was broken each retry left a start waiting forever
+  if ! container system status >/dev/null 2>&1; then
+    echo "Apple's container service isn't running; start it with: container system start" >&2
+    exit 1
+  fi
+elif [[ "$(uname -s)" == Darwin ]]; then
+  echo "Containers on a Mac need Apple's container (README, macOS: Apple container)" >&2
+  exit 1
 else
   runtime=podman
   # Maps the image's UID 1000 user to yours, so mounted files stay yours

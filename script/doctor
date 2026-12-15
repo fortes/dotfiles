@@ -170,11 +170,6 @@ check_mac() {
   else
     fail "~/.local/bin has old copies of ${shadowed[*]}, which shadow Homebrew's; remove them"
   fi
-  if container system status >/dev/null 2>&1; then
-    ok "Apple's container service is running"
-  else
-    warn "Apple's container service isn't running; dev starts it, or: container system start"
-  fi
   if launchctl print "gui/$(id -u)/local.mpd-now-playing" >/dev/null 2>&1; then
     ok "mpd-now-playing is loaded"
   else
@@ -270,11 +265,7 @@ check_dev_container() {
   else
     warn "gh isn't signed in (README, Signing in agents)"
   fi
-  if [[ -n "${PORT:-}" ]]; then
-    ok "PORT is ${PORT} (${DEV_URL:-no DEV_URL})"
-  else
-    warn "no PORT; dev recreate gives the container one"
-  fi
+  [[ -z "${PORT:-}" ]] || ok "PORT is ${PORT} (${DEV_URL:-no DEV_URL})"
 }
 
 main() {

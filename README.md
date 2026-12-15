@@ -162,7 +162,7 @@ clean those up:
 - `terminal.app` sucks with colors, switch to Ghostty and pin it in the dock
 - In Raycast's Window Management settings, switch to the Rectangle-style hotkeys and turn on cycling through displays
 - Install the 1Password extension in Safari (others should sync automatically)
-- Start Apple's container service with `container system start`; the first run downloads a Linux kernel (see [Containers](#containers)).
+- For dev containers on the Mac, set up Apple's container when you want it (see [macOS: Apple container](#macos-apple-container)).
 
 - If gaming, install battle.net/Steam via brew:
 
@@ -339,7 +339,14 @@ To set up the bot:
 
 #### macOS: Apple container
 
-Homebrew installs [`container`](https://github.com/apple/container), which runs each container in its own lightweight VM. Files containers write to mounts belong to your Mac user. It has no Docker-compatible API, so devcontainer tooling (VS Code, the `devcontainer` CLI) needs Docker or podman, which setup no longer installs on the Mac.
+Containers on the Mac are optional, so setup doesn't install [`container`](https://github.com/apple/container). When you want them:
+
+```sh
+brew install container
+container system start   # the first run downloads a Linux kernel
+```
+
+It stays off until you want it: the service doesn't come back after a reboot or a Homebrew upgrade, and `dev` doesn't start it, only says it's down. Run `container system start` when you want containers again. `container` runs each container in its own lightweight VM. Files containers write to mounts belong to your Mac user. It has no Docker-compatible API, so devcontainer tooling (VS Code, the `devcontainer` CLI) needs Docker or podman, which setup no longer installs on the Mac.
 
 #### Linux: Podman
 
