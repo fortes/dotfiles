@@ -59,10 +59,12 @@ cleanup_podman() {
     fi
     # A server's dev user has its own images, and each update copied in leaves
     # the old one behind, untagged (README, The image). Only those, so dotfiles
-    # stays even while no container uses it
+    # stays even while no container uses it. A dev user that isn't set up for
+    # SSH yet is a normal state, so skip it rather than prompt or stop the rest
     if [[ "$(id -un)" != dev ]] && id dev >/dev/null 2>&1; then
       echo "Cleaning up the dev user's Podman images..."
-      ssh dev@localhost podman image prune --force
+      ssh -o BatchMode=yes dev@localhost podman image prune --force \
+        || echo "Skipped: can't SSH in as dev (README, Setting up the dev user)"
     fi
   fi
 }
