@@ -261,7 +261,7 @@ What keeps that boundary intact:
 
 #### Using containers
 
-`dev` (in `~/.local/bin`) wraps Apple's `container` on macOS and podman elsewhere:
+`dev` (in `~/.local/bin`) wraps Apple's `container` on macOS and podman elsewhere. Containers run the `dotfiles` image, which each machine builds from its clone of this repo: `container build --tag dotfiles .` (`podman build` on Linux). Then:
 
 ```sh
 dev create personal   # ~/containers/personal/{src,state,env} and the container
@@ -281,7 +281,7 @@ Each container gets a random port of its own (20000–29999), served on the same
 
 Inside, `claude`, `codex` and `agy` run without permission prompts by default, since the container is the sandbox: the image ships Claude Code's managed settings and Codex's system config in `/etc`, and an alias adds agy's flag. For one session with prompts, run `claude --permission-mode default`, `codex --ask-for-approval on-request --sandbox workspace-write` or `command agy`. On hosts, keep their prompts, or for a quick question start them read-only: `claude --permission-mode plan`, `codex --sandbox read-only`, `agy --mode plan`.
 
-Images are built with some frequency, via CI, for amd64 and arm64. Builds reuse cached install layers until the scripts or package lists change, so a new image doesn't always mean newer tools; `container build --no-cache` (or `podman build --no-cache`) refreshes everything. To move a container to a new image, keeping its `src`, `env`, logins and ports, `dev recreate personal` pulls the image and replaces the container.
+Builds reuse cached install layers until the scripts or package lists change, so a rebuild doesn't always mean newer tools; `container build --no-cache --tag dotfiles .` (or `podman build`) refreshes everything. To move a container to a new build, keeping its `src`, `env`, logins and ports, rebuild, then `dev recreate personal`.
 
 Anything installed in a container outside `/workspaces` and `/state` is lost when it's recreated. Containers keep running until you stop them or the Mac restarts. An idle one uses almost no memory, but what's still running inside does (agents, dev servers, an app's SSH server), so `dev stop` the ones you're done with for a while.
 
@@ -335,7 +335,7 @@ To set up the bot:
 2. In a container whose `env` has the bot's token, run the two commands it prints: accept the invite, and clone. (For a repo you'll only work on with your own token, `gh repo create` and `git clone` are enough.)
 3. Start from the template: `cp -R ~/dotfiles/script/dev/project-template/. .` It has an `AGENTS.md` and a `Makefile` with `setup`, `doctor` and `check`, backed by `script/setup` and `script/doctor`. Pin tool versions and lock dependencies there, so every environment runs the same `make setup`: dev containers, CI, Claude's and Codex's cloud setup scripts, and a devcontainer's `postCreateCommand` if the project ever wants one.
 4. Agents work on branches, push as the bot and open PRs; you review and merge on GitHub.
-5. When the project needs more than the image has (a browser, a database, its own secrets), give it a Dockerfile `FROM ghcr.io/fortes/dotfiles` and its own container: `container build --tag new-project .`, then `dev create new-project new-project` and clone it there.
+5. When the project needs more than the image has (a browser, a database, its own secrets), give it a Dockerfile `FROM dotfiles` (this machine's build) and its own container: `container build --tag new-project .`, then `dev create new-project new-project` and clone it there.
 
 #### macOS: Apple container
 
@@ -364,7 +364,7 @@ sudo chown dev:dev ~dev/.ssh/authorized_keys
 
 Then `ssh dev@localhost` (an alias in `~/.bashrc.local` saves typing). Becoming `dev` this way adds nothing your account couldn't already do with sudo; never set it up the other way round, or source or run anything from `dev`'s home as yourself, since containers can write there. That key also gets into `dev`'s containers after their next `dev recreate`, like every plain entry in its `authorized_keys`.
 
-Images are per account too. `dev` can build without sudo (`adduser` gives it a subuid range), so either `podman build --tag dotfiles .` in its own clone, or copy yours across: `podman save dotfiles | ssh dev@localhost podman load`. `dev create` and `dev recreate` pull `ghcr.io/fortes/dotfiles:latest` themselves.
+Images are per account too. `dev` can build without sudo (`adduser` gives it a subuid range), so either `podman build --tag dotfiles .` in its own clone, or copy yours across: `podman save dotfiles | ssh dev@localhost podman load`.
 
 ##### Moving containers to dev
 
@@ -406,7 +406,7 @@ container build --tag dotfiles .                     # dev image (podman build o
 container build --target host --tag dotfiles-host .  # fresh Debian server running script/setup, as CI does
 ```
 
-Then use `dotfiles` in place of `ghcr.io/fortes/dotfiles:latest`, or `container run --rm --interactive --tty dotfiles-host` to look around the fresh server.
+Then `container run --rm --interactive --tty dotfiles-host` to look around the fresh server.
 
 ## Other Notes
 

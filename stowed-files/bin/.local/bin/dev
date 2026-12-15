@@ -25,8 +25,8 @@ help() {
 Usage: dev create [--publish <port>]... <name> [image]
 
 Make ~/containers/<name> and start its container. The image defaults to
-ghcr.io/fortes/dotfiles:latest; pass `dotfiles` for a local build, or a
-project's own image built FROM it.
+`dotfiles`, built from the dotfiles repo with `container build --tag dotfiles .`
+(podman build on Linux); pass a project's own image built FROM it instead.
 
 Options:
   --publish <port>   Also serve this exact port (every container already gets
@@ -271,7 +271,7 @@ create() {
   [[ $# -ge 1 && $# -le 2 ]] || usage create
   # Options go before the name; one after it would be taken as the image
   [[ "${2:-}" != -* ]] || usage create
-  local name="$1" image="${2:-ghcr.io/fortes/dotfiles:latest}"
+  local name="$1" image="${2:-dotfiles}"
   local dir="${root}/${name}"
   # Dots would clash with `dev proxy`'s .<host> suffix, and Apple's container
   # rejects one-character names
