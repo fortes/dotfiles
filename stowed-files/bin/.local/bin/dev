@@ -37,9 +37,10 @@ Options:
 
 Afterwards, sign in inside (logins are saved in its own /state), or put a
 GH_TOKEN and any API keys in ~/containers/<name>/env; the next `dev <name>`
-shell reads it. To reuse another container's logins, copy folders from its
-state/ before signing in, e.g.
-`cp -a ~/containers/<other>/state/{claude,gh} ~/containers/<name>/state/`.
+shell reads it. To reuse another container's gh login, copy its folder:
+`cp -a ~/containers/<other>/state/gh ~/containers/<name>/state/`. Sign
+Claude Code and Codex in per container: copies of their logins may sign each
+other out.
 
 Examples:
   dev create blog                      The default image
