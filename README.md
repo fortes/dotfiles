@@ -261,7 +261,7 @@ What keeps that boundary intact:
 
 #### Using containers
 
-`dev` (in `~/.local/bin`) wraps Apple's `container` on macOS and podman elsewhere. Containers run the `dotfiles` image, which each machine builds from its clone of this repo: `container build --tag dotfiles .` (`podman build` on Linux). Then:
+`dev` (in `~/.local/bin`) wraps Apple's `container` on macOS and podman elsewhere. Containers run the `dotfiles` image, which each machine builds from its clone of this repo: `container build --tag dotfiles .` (`podman build` on Linux; a server's `dev` user gets a copy, see [The image](#the-image)). Then:
 
 ```sh
 dev create personal   # ~/containers/personal/{src,state,env} and the container
@@ -352,23 +352,37 @@ It stays off until you want it: the service doesn't come back after a reboot or 
 
 Podman runs containers rootless and is installed by `script/setup`, and `dev` uses it on Linux. Unlike Apple's VM per container, rootless Podman shares the host kernel, so on a server run dev containers as a separate user (`sudo adduser dev`) and SSH in as them. A container escape then lands in an account without your SSH keys or 1Password.
 
-Rootless containers stop when their user logs out. Run `sudo loginctl enable-linger dev` to keep long-running ones alive. The `dev` user has no sudo, so it only clones the repo and runs `script/stow` for the `dev` helper and shell config; the host's own setup installed podman.
+Containers belong to whichever account runs `dev`, and nothing switches accounts for you: run `dev` as your own user and the container is yours, with the escape landing next to your keys. `script/doctor` warns about any container your own account has once a `dev` user exists. To get from your account into `dev` on the server, SSH in rather than `su` or `sudo -u`, which skip the login session rootless podman needs (`XDG_RUNTIME_DIR`, the user's systemd). Becoming `dev` this way adds nothing your account couldn't already do with sudo; never set it up the other way round, or source or run anything from `dev`'s home as yourself, since containers can write there.
 
-Containers belong to whichever account runs `dev`, and nothing switches accounts for you: run `dev` as your own user and the container is yours, with the escape landing next to your keys. `script/doctor` warns about any container your own account has once a `dev` user exists. To get from your account into `dev` on the server, SSH in rather than `su` or `sudo -u`, which skip the login session rootless podman needs (`XDG_RUNTIME_DIR`, the user's systemd). Allow your server key in once:
+##### Setting up the dev user
+
+Once per server, from your own account (the host's `script/setup` already installed podman):
 
 ```sh
+sudo adduser --disabled-password dev      # also gives it a subuid range for rootless podman
+sudo loginctl enable-linger dev           # otherwise its containers stop when it logs out
 sudo install --directory --owner=dev --group=dev --mode=700 ~dev/.ssh
 sudo tee --append ~dev/.ssh/authorized_keys <~/.ssh/id_ed25519.pub >/dev/null
 sudo chown dev:dev ~dev/.ssh/authorized_keys
+ssh dev@localhost 'git clone https://github.com/fortes/dotfiles.git && dotfiles/script/stow'
 ```
 
-Then `ssh dev@localhost` (an alias in `~/.bashrc.local` saves typing). Becoming `dev` this way adds nothing your account couldn't already do with sudo; never set it up the other way round, or source or run anything from `dev`'s home as yourself, since containers can write there. That key also gets into `dev`'s containers after their next `dev recreate`, like every plain entry in its `authorized_keys`.
+The first `ssh dev@localhost` asks you to accept the host key (an alias in `~/.bashrc.local` saves typing it). `dev` has no sudo, so stowing is all it needs: the `dev` helper and shell config. Your key also gets into `dev`'s containers after their next `dev recreate`, like every plain entry in its `authorized_keys`.
 
-Images are per account too. `dev` can build without sudo (`adduser` gives it a subuid range), so either `podman build --tag dotfiles .` in its own clone, or copy yours across: `podman save dotfiles | ssh dev@localhost podman load`.
+##### The image
+
+Images are per account too, so `dev` can't see the `dotfiles` image your account built. Build it in your own clone, which containers can't write to, and copy it across:
+
+```sh
+podman build --tag dotfiles .                         # as you, in ~/dotfiles
+podman save dotfiles | ssh dev@localhost podman load
+```
+
+Do the same to update it (after a `git pull`, or with `--no-cache` for newer tools), then move each container onto it: `ssh dev@localhost .local/bin/dev recreate <name>`, which keeps its `src`, logins and port. A project's image `FROM dotfiles` gets built as you after that and copied the same way, under its own tag. Your account's copy of the image can stay; containers only ever run as `dev`.
 
 ##### Moving containers to dev
 
-A container's files live in `~/containers/<name>` (`src/`, logins in `state/`, `env`, its port), so moving is copying that folder and recreating the container as `dev`. Make sure `dev` has the container's image first (`cat ~/containers/<name>/image`; see above for a local `dotfiles`), and that `dev`'s `~/.ssh/authorized_keys` has the keys you reach containers with, since recreate copies them in. For a `dev` with no containers yet:
+A container's files live in `~/containers/<name>` (`src/`, logins in `state/`, `env`, its port), so moving is copying that folder and recreating the container as `dev`. Set up `dev` and copy the container's image across first (`cat ~/containers/<name>/image` shows which; see above). Recreate copies `dev`'s `~/.ssh/authorized_keys` into the container, so it needs the keys you reach containers with. For a `dev` with no containers yet:
 
 ```sh
 podman rm --force default                  # as you: frees its port
