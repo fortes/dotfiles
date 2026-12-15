@@ -240,29 +240,6 @@ check_debian() {
   done
 }
 
-# This account's dev containers that predate something `dev recreate` adds:
-# their own port, the machine's shared host key, or trusting its client key
-check_containers() {
-  local dir name keys="${HOME}/containers/.ssh" current=() stale=()
-  for dir in "${HOME}"/containers/*/; do
-    [[ -e "${dir}image" ]] || continue
-    name="$(basename "${dir}")"
-    if [[ -s "${dir}port" ]] && cmp -s "${keys}/host_ed25519" "${dir}ssh/host_ed25519" \
-      && grep -qxF "$(cat "${keys}/client_ed25519.pub" 2>/dev/null)" "${dir}ssh/authorized_keys" 2>/dev/null; then
-      current+=("${name}")
-    else
-      stale+=("${name}")
-    fi
-  done
-  [[ ${#current[@]} -gt 0 || ${#stale[@]} -gt 0 ]] || return 0
-  section "Dev containers"
-  [[ ${#current[@]} -eq 0 ]] || ok "$(count ${#current[@]} container) up to date"
-  local name
-  for name in ${stale[@]+"${stale[@]}"}; do
-    warn "${name} predates this setup (port, SSH keys): dev recreate ${name}"
-  done
-}
-
 check_dev_container() {
   section "Dev container"
   local problems=0 dir link
@@ -319,7 +296,6 @@ main() {
       check_stale_links
       check_tools brew nvim tmux fzf fd bat rg delta git stow
       check_mac
-      check_containers
     elif [[ -r /etc/debian_version ]]; then
       check_private_files bash:.profile.local git:.gitconfig.local
       check_ssh_config
@@ -334,7 +310,6 @@ main() {
           check_debian
         fi
       fi
-      check_containers
     fi
   fi
 

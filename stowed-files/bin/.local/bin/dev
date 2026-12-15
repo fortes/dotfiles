@@ -227,11 +227,7 @@ setup_ssh() {
   if [[ ! -f "${keys}/client_ed25519" ]]; then
     ssh-keygen -q -t ed25519 -N '' -C "dev containers from $(hostname)" -f "${keys}/client_ed25519"
   fi
-  if ! cmp -s "${keys}/host_ed25519" "${dir}/host_ed25519"; then
-    cp "${keys}/host_ed25519" "${keys}/host_ed25519.pub" "${dir}/"
-    # It had its own key before, which this machine's SSH remembers
-    ssh-keygen -R "dev-$1" -f ~/.ssh/known_hosts.dev >/dev/null 2>&1 || true
-  fi
+  cp "${keys}/host_ed25519" "${keys}/host_ed25519.pub" "${dir}/"
   {
     cat "${keys}/client_ed25519.pub"
     # Usually missing on a Mac
@@ -344,7 +340,7 @@ list() {
     status=stopped
     grep -qxF "${name}" <<<"${running}" && status=running
     printf '%-20s %-8s %-40s %s\n' "${name}" "${status}" "$(cat "${dir}/image")" \
-      "$(cat "${dir}/port" 2>/dev/null) $(tr '\n' ' ' <"${dir}/ports")"
+      "$(cat "${dir}/port") $(tr '\n' ' ' <"${dir}/ports")"
   done
 }
 
@@ -357,9 +353,7 @@ recreate() {
     "${runtime}" image pull "${image}" >/dev/null
   fi
   make_state "${name}"
-  # Containers from before SSH or their own port get them now; this also picks
-  # up new SSH keys
-  [[ -s "${root}/${name}/port" ]] || pick_port >"${root}/${name}/port"
+  # Picks up keys added to this account's authorized_keys since
   setup_ssh "${name}"
   # It may already be gone
   "${runtime}" rm --force "${name}" >/dev/null 2>&1 || true
@@ -433,10 +427,6 @@ proxy() {
   local name="${1#dev-}"
   name="${name%%.*}"
   require_container "${name}"
-  if [[ ! -f "${root}/${name}/ssh/host_ed25519" ]]; then
-    echo "${name} predates SSH access; run: dev recreate ${name}" >&2
-    exit 1
-  fi
   start_container "${name}"
   exec "${runtime}" exec --interactive --env-file "${root}/${name}/env" \
     "${name}" /usr/local/bin/dev-sshd
