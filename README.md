@@ -364,7 +364,7 @@ ssh dev@localhost 'git clone https://github.com/fortes/dotfiles.git && dotfiles/
 
 That gives `dev` your server key, for `ssh dev@localhost`, and every key that can already log in as you, such as the Mac's for reaching containers from there (below). Add a machine's key later by appending it to `~dev/.ssh/authorized_keys` the same way. Containers copy the plain entries in that file when they're created or recreated. The first `ssh dev@localhost` asks you to accept the host key. `dev` has no sudo, so stowing is all it needs: the `dev` helper and shell config.
 
-From your account, `devu` (in `.aliases`, wherever a `dev` user exists) runs `dev` as that user: `devu create <name>`, `devu list`, `devu <name>` for a shell. `devu create` and `devu recreate` first pull `dev`'s clone and rebuild the image (quick when nothing changed), so containers always get the current one. `ssh dev-<name>` reaches the same containers.
+From your account, `devu` (in `.aliases`, wherever a `dev` user exists) runs `dev` as that user: `devu create <name>`, `devu list`, `devu <name>` for a shell. `devu create` and `devu recreate` first pull `dev`'s clone and rebuild the image (quick when nothing changed), so containers always get the current one. `ssh dev-<name>` from your account here runs your own `dev`, which has no containers, so use `devu <name>`; from other machines, and as `dev`, it reaches these.
 
 ##### The image
 
