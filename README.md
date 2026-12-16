@@ -364,7 +364,7 @@ ssh dev@localhost 'git clone https://github.com/fortes/dotfiles.git && dotfiles/
 
 That gives `dev` your server key, for `ssh dev@localhost`, and every key that can already log in as you, such as the Mac's for reaching containers from there (below). Add a machine's key later by appending it to `~dev/.ssh/authorized_keys` the same way. Containers copy the plain entries in that file when they're created or recreated. The first `ssh dev@localhost` asks you to accept the host key. `dev` has no sudo, so stowing is all it needs: the `dev` helper and shell config.
 
-From your account, `devu` (in `.aliases`, wherever a `dev` user exists) runs `dev` as that user: `devu create <name>`, `devu list`, `devu <name>` for a shell. `ssh dev-<name>` reaches the same containers.
+From your account, `devu` (in `.aliases`, wherever a `dev` user exists) runs `dev` as that user: `devu create <name>`, `devu list`, `devu <name>` for a shell. `devu create` and `devu recreate` first pull `dev`'s clone and rebuild the image (quick when nothing changed), so containers always get the current one. `ssh dev-<name>` reaches the same containers.
 
 ##### The image
 
@@ -374,7 +374,7 @@ Images are per account too, so build it as `dev`, in its own clone (rootless bui
 ssh dev@localhost 'cd dotfiles && podman build --tag dotfiles .'
 ```
 
-To update it, `git pull` in that clone first (or build with `--no-cache` for newer tools), then move each container onto it: `devu recreate <name>`, which keeps its `src`, logins and port. The old image stays behind, untagged, until `script/cleanup_disk` (run as you) prunes it. Build a project's image `FROM dotfiles` as `dev` the same way. Containers can write to `dev`'s clone, but anything that could tamper with it already has the `dev` account, so building there risks nothing more.
+`devu recreate <name>` updates it (pulling first) and moves a container onto it, keeping its `src`, logins and port. For newer tools with no repo change, build with `--no-cache` as above, after a `git pull`. The old image stays behind, untagged, until `script/cleanup_disk` (run as you) prunes it. Build a project's image `FROM dotfiles` as `dev` the same way. Containers can write to `dev`'s clone, but anything that could tamper with it already has the `dev` account, so building there risks nothing more.
 
 ##### Moving containers to dev
 

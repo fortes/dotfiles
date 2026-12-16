@@ -79,10 +79,20 @@ if command_exists rmpc && command_exists mpc; then
 fi
 
 # On a server, dev containers belong to the dev user, reached over SSH for the
-# login session rootless podman needs (README, Linux: Podman). A command over
-# SSH skips the profile, so dev needs its full path
+# login session rootless podman needs (README, Linux: Podman). Create and
+# recreate first pull dev's clone and rebuild the image, so a container never
+# starts from a stale one; the build cache makes that quick when nothing
+# changed. A command over SSH skips the profile, so dev needs its full path
 if [[ "$(id -un)" != dev ]] && id dev >/dev/null 2>&1; then
-  alias devu='ssh -t dev@localhost .local/bin/dev'
+  devu() {
+    case "${1:-}" in
+      create | recreate)
+        echo "Updating dev's dotfiles image..."
+        ssh dev@localhost 'cd dotfiles && git pull --ff-only --quiet && podman build --quiet --tag dotfiles . >/dev/null' || return
+        ;;
+    esac
+    ssh -t dev@localhost .local/bin/dev "$@"
+  }
 fi
 
 # Load local file if present
