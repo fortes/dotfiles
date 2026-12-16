@@ -70,3 +70,12 @@ exec /usr/sbin/sshd -i -e -o LogLevel=ERROR \
   -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no
 EOF
 sudo chmod 755 /usr/local/bin/dev-sshd
+
+# Rex starts its server over SSH with only a short list of variables, so its
+# login shells would miss the rest (CLAUDE_CONFIG_DIR, PORT, the env file) and
+# agents would save logins outside /state. Restore what dev-sshd saved
+sudo tee /etc/profile.d/dev-environment.sh >/dev/null <<'EOF'
+if [ -z "${DOTFILES_DEV_IMAGE:-}" ] && [ -r "$HOME/.ssh/environment" ]; then
+  while IFS= read -r line; do export "$line"; done <"$HOME/.ssh/environment"
+fi
+EOF

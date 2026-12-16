@@ -6,9 +6,6 @@
 
 Deferred from the branch's testing, to fix forward.
 
-- [ ] **Keep logins made through the Claude app in `/state`** (task)
-  - A homelab container had Claude Code's and gh's logins in `~/.claude`, `~/.claude.json` and `~/.config/gh` as well as `/state`, all written after a recreate and lost on the next one. Its SSH sessions and the Claude app's remote server all had `CLAUDE_CONFIG_DIR` and `GH_CONFIG_DIR` set, and the server itself installs into `~/.claude/remote` regardless. Sign in through the app, see where the login lands, and if it's `~/.claude`, have the image link `~/.claude` and `~/.claude.json` into `/state/claude`
-
 - [ ] **Reboot the homelab automatically for kernel updates** (task)
   - Rootless containers lean on unprivileged user namespaces, so run patched kernels: `unattended-upgrades` installs security updates but never reboots. Once its services come back on their own after a reboot, set `Unattended-Upgrade::Automatic-Reboot "true";` and `Unattended-Upgrade::Automatic-Reboot-Time "04:00";` in `/etc/apt/apt.conf.d/52unattended-upgrades-local`. `script/doctor` warns while a reboot is pending
 
